@@ -797,4 +797,83 @@ describe("Workspace UI App", () => {
       screen.getByRole("button", { name: "Delete file" }),
     ).toBeInTheDocument();
   });
+
+  it("expands folders one level at a time when clicked", async () => {
+    window.history.replaceState(null, "", "/");
+    const api = createTestApi({
+      loadTree: vi.fn(
+        async (scope): Promise<WorkspaceTreeResponse> => ({
+          entries:
+            scope === "skills" || scope === "agent"
+              ? []
+              : [
+                  {
+                    editable: true,
+                    kind: "file",
+                    path: "projects/alpha/specs/design.md",
+                  },
+                ],
+          ok: true,
+          schema: 1,
+          scope,
+          truncated: false,
+        }),
+      ),
+    });
+
+    render(<App api={api} />);
+
+    const projectsDir = await screen.findByTestId(
+      "workspace-directory-projects",
+    );
+    expect(projectsDir).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByTestId("workspace-directory-projects/alpha"),
+    ).not.toBeInTheDocument();
+
+    // Click top-level folder -> expands only 1 level (reveals projects/alpha, still collapsed)
+    fireEvent.click(projectsDir);
+    expect(projectsDir).toHaveAttribute("aria-expanded", "true");
+    const alphaDir = screen.getByTestId("workspace-directory-projects/alpha");
+    expect(alphaDir).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByTestId("workspace-directory-projects/alpha/specs"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "design.md" }),
+    ).not.toBeInTheDocument();
+
+    // Click second-level folder -> expands only 1 level (reveals projects/alpha/specs, still collapsed)
+    fireEvent.click(alphaDir);
+    expect(alphaDir).toHaveAttribute("aria-expanded", "true");
+    const specsDir = screen.getByTestId(
+      "workspace-directory-projects/alpha/specs",
+    );
+    expect(specsDir).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("button", { name: "design.md" }),
+    ).not.toBeInTheDocument();
+
+    // Click third-level folder -> reveals design.md
+    fireEvent.click(specsDir);
+    expect(specsDir).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByRole("button", { name: "design.md" }),
+    ).toBeInTheDocument();
+
+    // Collapse top-level folder and re-expand -> only expands 1 level again
+    fireEvent.click(projectsDir);
+    expect(projectsDir).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByTestId("workspace-directory-projects/alpha"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(projectsDir);
+    expect(
+      screen.getByTestId("workspace-directory-projects/alpha"),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByTestId("workspace-directory-projects/alpha/specs"),
+    ).not.toBeInTheDocument();
+  });
 });
