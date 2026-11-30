@@ -89,6 +89,14 @@ export function matchedFiles(nodes: TreeNode[], query: string): number {
   }, 0);
 }
 
+function getAncestorDirectories(path: string | undefined): string[] {
+  if (!path) return [];
+  const parts = path.split("/");
+  return parts
+    .slice(0, -1)
+    .map((_, index) => parts.slice(0, index + 1).join("/"));
+}
+
 export function FileNavigator({
   entries,
   filter,
@@ -140,53 +148,41 @@ export function FileNavigator({
   skillsFileCount?: number | undefined;
   agentFileCount?: number | undefined;
 }) {
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(
+    () => new Set(getAncestorDirectories(selectedPath)),
+  );
   const [highlightedPath, setHighlightedPath] = useState<string | null>(null);
   const nodes = useMemo(() => buildTree(entries), [entries]);
-  const initializedTree = useRef(false);
   const lastScope = useRef(scope);
   const fileButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   useEffect(() => {
-    if (lastScope.current !== scope) {
-      lastScope.current = scope;
-      initializedTree.current = false;
-    }
-    if (initializedTree.current || nodes.length === 0) return;
-    initializedTree.current = true;
-    setCollapsed(
-      new Set(
-        nodes
-          .filter((node) => node.kind === "directory")
-          .map((node) => node.path),
-      ),
-    );
-  }, [nodes, scope]);
+    if (lastScope.current === scope) return;
+    lastScope.current = scope;
+    setExpanded(new Set(getAncestorDirectories(selectedPath)));
+  }, [scope, selectedPath]);
 
   useEffect(() => {
     if (!selectedPath) return;
-    const parts = selectedPath.split("/");
-    const ancestors = parts.map((_, index) =>
-      parts.slice(0, index + 1).join("/"),
-    );
-    setCollapsed((current) => {
+    const ancestors = getAncestorDirectories(selectedPath);
+    if (ancestors.length === 0) return;
+    setExpanded((current) => {
       const next = new Set(current);
-      for (const ancestor of ancestors) next.delete(ancestor);
+      for (const ancestor of ancestors) next.add(ancestor);
       return next;
     });
   }, [selectedPath]);
 
   useEffect(() => {
     if (!revealToken || !selectedPath) return;
-    const parts = selectedPath.split("/");
-    const ancestors = parts.map((_, index) =>
-      parts.slice(0, index + 1).join("/"),
-    );
-    setCollapsed((current) => {
-      const next = new Set(current);
-      for (const ancestor of ancestors) next.delete(ancestor);
-      return next;
-    });
+    const ancestors = getAncestorDirectories(selectedPath);
+    if (ancestors.length > 0) {
+      setExpanded((current) => {
+        const next = new Set(current);
+        for (const ancestor of ancestors) next.add(ancestor);
+        return next;
+      });
+    }
 
     setHighlightedPath(selectedPath);
     const timer = setTimeout(() => {
@@ -217,11 +213,11 @@ export function FileNavigator({
       <ul className="grid gap-0.5">
         {nodesToRender.map((node) => {
           if (!nodeMatches(node, query)) return null;
-          const isCollapsed = collapsed.has(node.path);
+          const isExpanded = expanded.has(node.path);
           const isDirectory = node.kind === "directory";
           const forcedOpen = Boolean(query);
           const hasChildren = isDirectory && node.children.length > 0;
-          const childrenVisible = hasChildren && (!isCollapsed || forcedOpen);
+          const childrenVisible = hasChildren && (isExpanded || forcedOpen);
           const directoryId = `workspace-directory-${encodeURIComponent(node.path)}`;
           const directoryPaddingClass =
             onCreateFile && onDeleteFolder
@@ -242,10 +238,19 @@ export function FileNavigator({
                         data-testid={`workspace-directory-${node.path}`}
                         disabled={forcedOpen}
                         onClick={() => {
-                          setCollapsed((current) => {
+                          setExpanded((current) => {
                             const next = new Set(current);
-                            if (next.has(node.path)) next.delete(node.path);
-                            else next.add(node.path);
+                            if (next.has(node.path)) {
+                              next.delete(node.path);
+                              const prefix = `${node.path}/`;
+                              for (const path of next) {
+                                if (path.startsWith(prefix)) {
+                                  next.delete(path);
+                                }
+                              }
+                            } else {
+                              next.add(node.path);
+                            }
                             return next;
                           });
                         }}
