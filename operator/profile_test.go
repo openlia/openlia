@@ -197,6 +197,9 @@ func TestProfileSyncAddsManagedWorkspaceLinksWhenWorkspaceUIEnabled(t *testing.T
 	if !strings.Contains(text, "# Legacy Agents") || !strings.Contains(text, workspaceLinksBlockStart) || !strings.Contains(text, "openlia://workspace/<path>") || !strings.Contains(text, "openlia://skills/<path>") {
 		t.Fatalf("expected managed workspace links block in AGENTS.md:\n%s", text)
 	}
+	if !strings.Contains(text, workspaceMarkdownBlockStart) || !strings.Contains(text, "remark-gfm") || !strings.Contains(text, "`<br>`") {
+		t.Fatalf("expected managed workspace markdown block in AGENTS.md:\n%s", text)
+	}
 	if !strings.Contains(text, openuiBlockStart) || !strings.Contains(text, "CalendarMonth(") || !strings.Contains(text, "ChartBar(") {
 		t.Fatalf("expected managed OpenUI block in AGENTS.md:\n%s", text)
 	}
@@ -211,5 +214,27 @@ func TestProfileSyncAddsManagedWorkspaceLinksWhenWorkspaceUIEnabled(t *testing.T
 	skillData, err := os.ReadFile(filepath.Join(config.DataRoot, "skills", "openui-authoring", "SKILL.md"))
 	if err != nil || string(skillData) != "# OpenUI Skill\n" {
 		t.Fatalf("expected bundled openui-authoring skill to be seeded: %q, err=%v", skillData, err)
+	}
+}
+
+func TestRenderWorkspaceMarkdownBlockReplacesInPlaceAndRejectsMalformedMarkers(t *testing.T) {
+	initial := "# Agents\n\n" + workspaceMarkdownBlockStart + "\nold rule\n" + workspaceMarkdownBlockEnd + "\n\nCustom footer.\n"
+	updated, err := renderWorkspaceMarkdownBlock([]byte(initial))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(updated)
+	if strings.Count(text, workspaceMarkdownBlockStart) != 1 || strings.Contains(text, "old rule") {
+		t.Fatalf("expected managed workspace markdown block to be replaced cleanly:\n%s", text)
+	}
+	if !strings.Contains(text, "remark-gfm") || !strings.Contains(text, "Custom footer.") {
+		t.Fatalf("expected updated guidance and preserved footer:\n%s", text)
+	}
+
+	if _, err := renderWorkspaceMarkdownBlock([]byte(workspaceMarkdownBlockStart + "\nmissing end\n")); err == nil {
+		t.Fatal("expected error for incomplete managed workspace markdown block")
+	}
+	if _, err := renderWorkspaceMarkdownBlock([]byte(workspaceMarkdownBlockStart + "\n" + workspaceMarkdownBlockStart + "\n" + workspaceMarkdownBlockEnd + "\n")); err == nil {
+		t.Fatal("expected error for duplicate managed workspace markdown blocks")
 	}
 }

@@ -15,16 +15,18 @@ import (
 )
 
 const (
-	fallbackBlockStart       = "# BEGIN OPENLIA MANAGED FALLBACK PROVIDERS"
-	fallbackBlockEnd         = "# END OPENLIA MANAGED FALLBACK PROVIDERS"
-	runtimeConfigBlockStart  = "# BEGIN OPENLIA MANAGED RUNTIME CONFIG"
-	runtimeConfigBlockEnd    = "# END OPENLIA MANAGED RUNTIME CONFIG"
-	outputLanguageBlockStart = "<!-- BEGIN OPENLIA MANAGED OUTPUT LANGUAGE -->"
-	outputLanguageBlockEnd   = "<!-- END OPENLIA MANAGED OUTPUT LANGUAGE -->"
-	workspaceLinksBlockStart = "<!-- BEGIN OPENLIA MANAGED WORKSPACE LINKS -->"
-	workspaceLinksBlockEnd   = "<!-- END OPENLIA MANAGED WORKSPACE LINKS -->"
-	openuiBlockStart         = "<!-- BEGIN OPENLIA MANAGED OPENUI -->"
-	openuiBlockEnd           = "<!-- END OPENLIA MANAGED OPENUI -->"
+	fallbackBlockStart          = "# BEGIN OPENLIA MANAGED FALLBACK PROVIDERS"
+	fallbackBlockEnd            = "# END OPENLIA MANAGED FALLBACK PROVIDERS"
+	runtimeConfigBlockStart     = "# BEGIN OPENLIA MANAGED RUNTIME CONFIG"
+	runtimeConfigBlockEnd       = "# END OPENLIA MANAGED RUNTIME CONFIG"
+	outputLanguageBlockStart    = "<!-- BEGIN OPENLIA MANAGED OUTPUT LANGUAGE -->"
+	outputLanguageBlockEnd      = "<!-- END OPENLIA MANAGED OUTPUT LANGUAGE -->"
+	workspaceLinksBlockStart    = "<!-- BEGIN OPENLIA MANAGED WORKSPACE LINKS -->"
+	workspaceLinksBlockEnd      = "<!-- END OPENLIA MANAGED WORKSPACE LINKS -->"
+	workspaceMarkdownBlockStart = "<!-- BEGIN OPENLIA MANAGED WORKSPACE MARKDOWN -->"
+	workspaceMarkdownBlockEnd   = "<!-- END OPENLIA MANAGED WORKSPACE MARKDOWN -->"
+	openuiBlockStart            = "<!-- BEGIN OPENLIA MANAGED OPENUI -->"
+	openuiBlockEnd              = "<!-- END OPENLIA MANAGED OPENUI -->"
 )
 
 type ProfileOperator struct {
@@ -109,6 +111,10 @@ func (p *ProfileOperator) seedInstructions() error {
 		if name == "AGENTS.md" && (workspaceUIEnabled(p.Config) || p.Config.WorkspaceUIPublicOrigin != "") {
 			if data, err := os.ReadFile(destination); err == nil {
 				updated, renderErr := renderWorkspaceLinksBlock(data)
+				if renderErr != nil {
+					return renderErr
+				}
+				updated, renderErr = renderWorkspaceMarkdownBlock(updated)
 				if renderErr != nil {
 					return renderErr
 				}
@@ -327,6 +333,47 @@ func renderWorkspaceLinksBlock(data []byte) ([]byte, error) {
 	}
 	if strings.Contains(string(data), "openlia://workspace/") {
 		return data, nil
+	}
+	if len(lines) > 0 && lines[len(lines)-1] != "" {
+		lines = append(lines, "")
+	}
+	lines = append(lines, block...)
+	return []byte(strings.Join(lines, "\n")), nil
+}
+
+func renderWorkspaceMarkdownBlock(data []byte) ([]byte, error) {
+	lines := strings.Split(string(data), "\n")
+	block := []string{
+		workspaceMarkdownBlockStart,
+		"## Markdown formatting in Workspace UI",
+		"",
+		"- Workspace UI renders Markdown strictly as GitHub Flavored Markdown (`remark-gfm`) with raw HTML escaped as literal text.",
+		"- Do not write raw HTML tags (such as `<br>`, `<details>`, or `<table>`) in workspace Markdown documents or skills; use standard Markdown instead (lists, blank lines between entries, Markdown tables, or fenced ```` ```openui ```` blocks).",
+		workspaceMarkdownBlockEnd,
+	}
+	start, end := -1, -1
+	for index, line := range lines {
+		switch strings.TrimSpace(line) {
+		case workspaceMarkdownBlockStart:
+			if start >= 0 {
+				return nil, fmt.Errorf("AGENTS.md contains duplicate managed workspace markdown blocks")
+			}
+			start = index
+		case workspaceMarkdownBlockEnd:
+			if start < 0 || end >= 0 {
+				return nil, fmt.Errorf("AGENTS.md contains an invalid managed workspace markdown block")
+			}
+			end = index
+		}
+	}
+	if start >= 0 && end < 0 {
+		return nil, fmt.Errorf("AGENTS.md contains an incomplete managed workspace markdown block")
+	}
+	if start >= 0 {
+		updated := append([]string{}, lines[:start]...)
+		updated = append(updated, block...)
+		updated = append(updated, lines[end+1:]...)
+		return []byte(strings.Join(updated, "\n")), nil
 	}
 	if len(lines) > 0 && lines[len(lines)-1] != "" {
 		lines = append(lines, "")
