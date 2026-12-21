@@ -1,9 +1,9 @@
 import { Renderer } from "@openuidev/react-lang";
 import { ThemeProvider } from "@openuidev/react-ui";
 import "@openuidev/react-ui/index.css";
-import type { ComponentProps } from "react";
+import type { ComponentProps, JSX } from "react";
 import { isValidElement, useMemo } from "react";
-import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
+import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { DocumentScope } from "../../../shared/api";
 import { openUIErrors } from "../../../shared/openui";
@@ -11,90 +11,35 @@ import { httpWorkspaceApi, type WorkspaceApi } from "../../api";
 import { FrontmatterBlock } from "../../FrontmatterBlock";
 import { parseMarkdownFrontmatter } from "../../frontmatter";
 import { extractOriginalMessage } from "../../markdown";
-import { resolveRelativePath } from "../../openliaLinks";
+import {
+  remarkHeadingIds,
+  remarkOpenLiaAutolinks,
+  resolveWorkspaceImageSrc,
+  shouldInterceptInternalLinkClick,
+  transformMarkdownUrl,
+} from "../../markdownLinks";
+import { resolveMarkdownLinkHref } from "../../openliaLinks";
 import { CHART_THEME } from "../../openui/charts/palette";
 import { OpenLiaOpenUIProvider } from "../../openui/context";
 import { normalizeOpenUIProgram, openliaLibrary } from "../../openui/library";
 import { OpenUIDiagnostics } from "../../openui/OpenUIDiagnostics";
 import { OpenUIErrorBoundary } from "../../openui/OpenUIErrorBoundary";
 
-export function transformMarkdownUrl(url: string): string {
-  if (
-    url.startsWith("openlia://") ||
-    url.startsWith("/") ||
-    url.startsWith("./") ||
-    url.startsWith("../")
-  ) {
-    return url;
-  }
-  return defaultUrlTransform(url);
-}
-
-export function resolveWorkspaceImageSrc(
-  src: string | undefined,
-  currentFilePath: string | undefined,
-  rawUrl?: ((path: string, scope?: DocumentScope) => string) | undefined,
-  currentScope: DocumentScope = "workspace",
-): string | undefined {
-  if (!src) return undefined;
-  if (
-    src.startsWith("http://") ||
-    src.startsWith("https://") ||
-    src.startsWith("data:") ||
-    src.startsWith("/api/")
-  ) {
-    return src;
-  }
-  let targetScope = currentScope;
-  let cleanTarget: string;
-  if (src.startsWith("openlia://")) {
-    try {
-      const uri = new URL(src);
-      if (uri.host === "workspace") {
-        targetScope = "workspace";
-      } else if (uri.host === "skills" || uri.host === "skill") {
-        targetScope = "skills";
-      } else {
-        return src;
-      }
-      cleanTarget = decodeURIComponent(uri.pathname.replace(/^\/+/, ""));
-    } catch {
-      return src;
-    }
-  } else if (src.startsWith("/files/")) {
-    targetScope = "workspace";
-    cleanTarget = src.replace(/^\/files\//, "");
-  } else if (src.startsWith("/skills/")) {
-    targetScope = "skills";
-    cleanTarget = src.replace(/^\/skills\//, "");
-  } else if (src.startsWith("./") || src.startsWith("../")) {
-    cleanTarget = currentFilePath
-      ? resolveRelativePath(src, currentFilePath)
-      : src.replace(/^\.\//, "");
-  } else if (!src.startsWith("/")) {
-    cleanTarget = currentFilePath
-      ? resolveRelativePath(src, currentFilePath)
-      : src;
-  } else {
-    cleanTarget = src.replace(/^\/+/, "");
-  }
-  if (!cleanTarget) return src;
-  return rawUrl
-    ? rawUrl(cleanTarget, targetScope)
-    : `/api/${targetScope}/raw?${new URLSearchParams({ path: cleanTarget })}`;
-}
+export { resolveWorkspaceImageSrc, transformMarkdownUrl };
 
 function InlineOpenUIBlock({
   api = httpWorkspaceApi,
   code,
   currentFilePath,
   onNavigateLink,
+  rawUrl,
   scope = "workspace",
 }: {
   api?: WorkspaceApi | undefined;
   code: string;
   currentFilePath?: string | undefined;
   onNavigateLink?: ((href: string) => void) | undefined;
+  rawUrl?: ((path: string, scope?: DocumentScope) => string) | undefined;
   scope?: DocumentScope | undefined;
 }) {
   const errors = useMemo(() => openUIErrors(code), [code]);
@@ -107,9 +52,10 @@ function InlineOpenUIBlock({
       api,
       filePath: currentFilePath,
       onNavigateLink,
+      rawUrl,
       scope,
     }),
-    [api, currentFilePath, onNavigateLink, scope],
+    [api, currentFilePath, onNavigateLink, rawUrl, scope],
   );
 
   if (errors.length > 0) {
@@ -146,7 +92,7 @@ function InlineOpenUIBlock({
                 ) {
                   const url = event.params.url;
                   if (
-                    /^(?:openlia:\/\/(?:workspace|skills|agent)\/|\/files\/|\/skills\/|\/agent\/|\.\.?\/)/.test(
+                    /^(?:openlia:\/\/(?:workspace|skills?|agent)\/|\/files\/|\/skills?\/|\/agent\/|\.\.?\/)/i.test(
                       url,
                     )
                   )
@@ -187,8 +133,11 @@ export function MarkdownPreview({
   );
 
   const customComponents = useMemo(() => {
+    type MarkdownProps<T extends keyof JSX.IntrinsicElements> =
+      ComponentProps<T> & { node?: unknown };
+
     return {
-      pre: ({ children, ...props }: ComponentProps<"pre">) => {
+      pre: ({ children, node: _node, ...props }: MarkdownProps<"pre">) => {
         if (
           isValidElement<{ className?: string }>(children) &&
           typeof children.props?.className === "string" &&
@@ -198,7 +147,12 @@ export function MarkdownPreview({
         }
         return <pre {...props}>{children}</pre>;
       },
-      code: ({ className, children, ...props }: ComponentProps<"code">) => {
+      code: ({
+        className,
+        children,
+        node: _node,
+        ...props
+      }: MarkdownProps<"code">) => {
         if (
           typeof className === "string" &&
           /^language-openui(?:-lang)?$/i.test(className)
@@ -210,6 +164,7 @@ export function MarkdownPreview({
               code={rawCode}
               currentFilePath={currentFilePath}
               onNavigateLink={onNavigateLink}
+              rawUrl={rawUrl}
               scope={scope}
             />
           );
@@ -220,35 +175,41 @@ export function MarkdownPreview({
           </code>
         );
       },
-      a: ({ children, href, onClick, ...props }: ComponentProps<"a">) => {
-        const isRelative =
-          href &&
-          (href.startsWith("./") ||
-            href.startsWith("../") ||
-            (!href.includes("://") &&
-              !href.startsWith("/") &&
-              !href.startsWith("mailto:") &&
-              !href.startsWith("#")));
+      a: ({
+        children,
+        href,
+        node: _node,
+        onClick,
+        ...props
+      }: MarkdownProps<"a">) => {
+        if (href?.startsWith("#")) {
+          return (
+            <a {...props} href={href} onClick={onClick}>
+              {children}
+            </a>
+          );
+        }
 
-        const isInternal =
-          href &&
-          (isRelative ||
-            href.startsWith("openlia://") ||
-            href.startsWith("/files/") ||
-            href.startsWith("/skills/") ||
-            ((href.startsWith("http://") || href.startsWith("https://")) &&
-              (href.includes("/files/") || href.includes("/skills/"))));
+        const internalHref = resolveMarkdownLinkHref(href, {
+          currentFilePath,
+          currentScope: scope,
+        });
 
-        if (isInternal && onNavigateLink) {
+        if (internalHref && href) {
           return (
             <a
               {...props}
-              href={href}
-              onClick={(e) => {
-                e.preventDefault();
-                onClick?.(e);
-                onNavigateLink(href);
-              }}
+              href={internalHref}
+              onClick={
+                onNavigateLink
+                  ? (e) => {
+                      onClick?.(e);
+                      if (!shouldInterceptInternalLinkClick(e)) return;
+                      e.preventDefault();
+                      onNavigateLink(href);
+                    }
+                  : onClick
+              }
               title={props.title || "Open in Workspace UI"}
             >
               {children}
@@ -268,7 +229,7 @@ export function MarkdownPreview({
           </a>
         );
       },
-      img: ({ src, alt, ...props }: ComponentProps<"img">) => {
+      img: ({ src, alt, node: _node, ...props }: MarkdownProps<"img">) => {
         const resolvedSrc = resolveWorkspaceImageSrc(
           typeof src === "string" ? src : undefined,
           currentFilePath,
@@ -277,7 +238,7 @@ export function MarkdownPreview({
         );
         return <img {...props} alt={alt ?? ""} src={resolvedSrc} />;
       },
-      input: ({ checked, ...props }: ComponentProps<"input">) => (
+      input: ({ checked, node: _node, ...props }: MarkdownProps<"input">) => (
         <input {...props} checked={checked} disabled type="checkbox" />
       ),
     };
@@ -298,7 +259,7 @@ export function MarkdownPreview({
       {body && (
         <ReactMarkdown
           components={customComponents}
-          remarkPlugins={[remarkGfm]}
+          remarkPlugins={[remarkGfm, remarkOpenLiaAutolinks, remarkHeadingIds]}
           urlTransform={transformMarkdownUrl}
         >
           {body}
@@ -315,7 +276,11 @@ export function MarkdownPreview({
           <div className="workspace-original-message-content">
             <ReactMarkdown
               components={customComponents}
-              remarkPlugins={[remarkGfm]}
+              remarkPlugins={[
+                remarkGfm,
+                remarkOpenLiaAutolinks,
+                remarkHeadingIds,
+              ]}
               urlTransform={transformMarkdownUrl}
             >
               {originalMessage}

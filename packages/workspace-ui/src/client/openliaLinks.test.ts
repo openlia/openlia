@@ -4,7 +4,9 @@ import { resolveWorkspaceImageSrc } from "./components/editor/MarkdownPreview";
 import {
   buildCanonicalDocumentUri,
   buildDocumentLink,
+  parseOpenLiaUri,
   resolveLinkTarget,
+  resolveMarkdownLinkHref,
 } from "./openliaLinks";
 
 const workspaceTree: WorkspaceTreeEntry[] = [
@@ -24,6 +26,21 @@ const skillsTree: WorkspaceTreeEntry[] = [
     kind: "file",
     path: "weather/helpers.md",
     scope: "skills",
+  },
+];
+
+const agentTree: WorkspaceTreeEntry[] = [
+  {
+    editable: true,
+    kind: "file",
+    path: "SOUL.md",
+    scope: "agent",
+  },
+  {
+    editable: true,
+    kind: "file",
+    path: "memories/USER.md",
+    scope: "agent",
   },
 ];
 
@@ -104,5 +121,101 @@ describe("scoped workspace links", () => {
         "skills",
       ),
     ).toBe("/api/skills/raw?path=shared%2Fimage.png");
+
+    expect(
+      resolveWorkspaceImageSrc(
+        "openlia://agent/avatar.png",
+        "notes/readme.md",
+        rawUrl,
+        "workspace",
+      ),
+    ).toBe("/api/agent/raw?path=avatar.png");
+
+    expect(
+      resolveWorkspaceImageSrc(
+        "OPENLIA://skills/weather/my%20chart.png",
+        "notes/readme.md",
+        rawUrl,
+        "workspace",
+      ),
+    ).toBe("/api/skills/raw?path=weather%2Fmy+chart.png");
+
+    expect(
+      resolveWorkspaceImageSrc(
+        "/agent/assets/logo.png",
+        "notes/readme.md",
+        rawUrl,
+        "workspace",
+      ),
+    ).toBe("/api/agent/raw?path=assets%2Flogo.png");
+  });
+
+  it("resolves agent URIs, case-insensitive schemes, and fragment links", () => {
+    expect(
+      resolveLinkTarget("openlia://agent/SOUL.md", {
+        agentTree,
+        skillsTree,
+        tree: workspaceTree,
+      }),
+    ).toMatchObject({
+      exists: true,
+      kind: "agent",
+      path: "SOUL.md",
+      scope: "agent",
+    });
+
+    expect(
+      resolveLinkTarget("OPENLIA://workspace/notes/start.md#milestones", {
+        agentTree,
+        skillsTree,
+        tree: workspaceTree,
+      }),
+    ).toMatchObject({
+      exists: true,
+      kind: "workspace",
+      path: "notes/start.md",
+      scope: "workspace",
+    });
+
+    expect(parseOpenLiaUri("OPENLIA://skill/weather/SKILL.md#usage")).toEqual({
+      hash: "#usage",
+      path: "weather/SKILL.md",
+      scope: "skills",
+      search: "",
+    });
+  });
+
+  it("rewrites internal markdown hrefs to browser-navigable routes", () => {
+    expect(
+      resolveMarkdownLinkHref(
+        "openlia://workspace/calendar/2026-09-30%20sync.md#agenda",
+      ),
+    ).toBe("/files/calendar/2026-09-30%20sync.md#agenda");
+
+    expect(resolveMarkdownLinkHref("openlia://skills/weather/SKILL.md")).toBe(
+      "/skills/weather/SKILL.md",
+    );
+
+    expect(resolveMarkdownLinkHref("openlia://skill/weather/SKILL.md")).toBe(
+      "/skills/weather/SKILL.md",
+    );
+
+    expect(resolveMarkdownLinkHref("openlia://agent/SOUL.md")).toBe(
+      "/agent/SOUL.md",
+    );
+
+    expect(
+      resolveMarkdownLinkHref("./helpers.md#section", {
+        currentFilePath: "weather/SKILL.md",
+        currentScope: "skills",
+      }),
+    ).toBe("/skills/weather/helpers.md#section");
+
+    expect(resolveMarkdownLinkHref("/agent/memories/USER.md")).toBe(
+      "/agent/memories/USER.md",
+    );
+
+    expect(resolveMarkdownLinkHref("https://example.com/docs")).toBeNull();
+    expect(resolveMarkdownLinkHref("#local-heading")).toBeNull();
   });
 });

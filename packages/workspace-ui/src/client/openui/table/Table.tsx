@@ -21,6 +21,9 @@ import {
   type TablePaginationOptions,
   tableOpenUIOptionProps,
 } from "../../../shared/table";
+import { shouldInterceptInternalLinkClick } from "../../markdownLinks";
+import { buildDocumentRoute, parseOpenLiaUri } from "../../openliaLinks";
+import { useOpenLiaOpenUI } from "../context";
 
 const upstreamTable = openuiLibrary.components.Table;
 if (!upstreamTable) throw new Error("The upstream OpenUI Table is unavailable");
@@ -100,6 +103,32 @@ function TextCell({
   value: string;
   expandLongText: boolean;
 }) {
+  const { onNavigateLink } = useOpenLiaOpenUI();
+  const parsedOpenLia = parseOpenLiaUri(value);
+  if (parsedOpenLia) {
+    const href = buildDocumentRoute(parsedOpenLia.path, parsedOpenLia.scope, {
+      hash: parsedOpenLia.hash,
+      search: parsedOpenLia.search,
+    });
+    return (
+      <a
+        href={href}
+        onClick={
+          onNavigateLink
+            ? (event) => {
+                if (!shouldInterceptInternalLinkClick(event)) return;
+                event.preventDefault();
+                onNavigateLink(value);
+              }
+            : undefined
+        }
+        title={value}
+      >
+        {parsedOpenLia.path}
+      </a>
+    );
+  }
+
   const url = externalUrl(value);
   if (url) {
     const label = shortUrlLabel(url);

@@ -876,4 +876,46 @@ describe("Workspace UI App", () => {
       screen.queryByTestId("workspace-directory-projects/alpha/specs"),
     ).not.toBeInTheDocument();
   });
+
+  it("navigates openlia://agent and fragment links from Markdown preview", async () => {
+    window.history.replaceState(null, "", "/files/notes/welcome.md");
+    const baseApi = createTestApi();
+    const api = createTestApi({
+      loadFile: vi.fn(async (path, scope): Promise<WorkspaceFile> => {
+        if (path === "notes/welcome.md" && (!scope || scope === "workspace")) {
+          return {
+            content: [
+              "# Welcome",
+              "",
+              "Inspect [Agent Soul](openlia://agent/SOUL.md#openlia-soul).",
+              "",
+              "Also see openlia://skills/weather/SKILL.md.",
+            ].join("\n"),
+            editable: true,
+            modified_at: "2026-04-15T00:00:00.000Z",
+            ok: true,
+            path: "notes/welcome.md",
+            revision: "rev-welcome-links",
+            schema: 1,
+            size: 120,
+          };
+        }
+        return baseApi.loadFile(path, scope);
+      }),
+    });
+
+    render(<App api={api} />);
+
+    const soulLink = await screen.findByRole("link", { name: "Agent Soul" });
+    expect(soulLink).toHaveAttribute("href", "/agent/SOUL.md#openlia-soul");
+
+    fireEvent.click(soulLink);
+
+    expect(
+      await screen.findByRole("heading", { name: "OpenLia Soul" }),
+    ).toHaveAttribute("id", "openlia-soul");
+    expect(window.location.pathname).toBe("/agent/SOUL.md");
+    expect(window.location.hash).toBe("#openlia-soul");
+    expect(screen.getByText("OPENLIA / AGENT")).toBeInTheDocument();
+  });
 });
