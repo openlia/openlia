@@ -47,7 +47,142 @@ function hasFileExtension(name: string): boolean {
   return COMMON_FILE_EXTENSIONS.has(name.slice(dotIndex).toLowerCase());
 }
 
-function safeDecode(value: string): string {
+export interface ParsedOpenLiaUri {
+  scope: DocumentScope;
+  path: string;
+  search: string;
+  hash: string;
+}
+
+export function isOpenLiaUri(value: string): boolean {
+  return /^openlia:\/\//i.test(value.trim());
+}
+
+export function parseOpenLiaUri(value: string): ParsedOpenLiaUri | null {
+  const trimmed = value.trim();
+  if (!isOpenLiaUri(trimmed)) return null;
+  try {
+    const url = new URL(trimmed);
+    const host = url.host.toLowerCase();
+    const scope: DocumentScope | null =
+      host === "workspace"
+        ? "workspace"
+        : host === "skills" || host === "skill"
+          ? "skills"
+          : host === "agent"
+            ? "agent"
+            : null;
+    if (!scope) return null;
+    const path = safeDecode(url.pathname.replace(/^\/+/, "")).replace(
+      /^\/+|\/+$/g,
+      "",
+    );
+    if (!path) return null;
+    return {
+      hash: url.hash,
+      path,
+      scope,
+      search: url.search,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function encodeRoutePath(path: string): string {
+  return path
+    .replace(/^\/+/, "")
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+}
+
+export function buildDocumentRoute(
+  path: string,
+  scope: DocumentScope,
+  options?: { hash?: string | undefined; search?: string | undefined },
+): string {
+  const prefix =
+    scope === "skills" ? "/skills/" : scope === "agent" ? "/agent/" : "/files/";
+  const search = options?.search ?? "";
+  const hash = options?.hash ?? "";
+  return `${prefix}${encodeRoutePath(path)}${search}${hash}`;
+}
+
+export function resolveMarkdownLinkHref(
+  href: string | undefined,
+  options?: {
+    currentFilePath?: string | undefined;
+    currentScope?: DocumentScope | undefined;
+  },
+): string | null {
+  if (!href) return null;
+  const trimmed = href.trim();
+  if (!trimmed || trimmed.startsWith("#")) return null;
+
+  const parsedOpenLia = parseOpenLiaUri(trimmed);
+  if (parsedOpenLia) {
+    return buildDocumentRoute(parsedOpenLia.path, parsedOpenLia.scope, {
+      hash: parsedOpenLia.hash,
+      search: parsedOpenLia.search,
+    });
+  }
+
+  if (
+    trimmed.startsWith("/files/") ||
+    trimmed.startsWith("/skills/") ||
+    trimmed.startsWith("/agent/")
+  ) {
+    return trimmed;
+  }
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      if (
+        parsed.pathname.startsWith("/files/") ||
+        parsed.pathname.startsWith("/skills/") ||
+        parsed.pathname.startsWith("/agent/")
+      ) {
+        return trimmed;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  const isRelative =
+    trimmed.startsWith("./") ||
+    trimmed.startsWith("../") ||
+    (!trimmed.includes("://") &&
+      !trimmed.startsWith("/") &&
+      !/^[a-z][a-z0-9+.-]*:/i.test(trimmed));
+
+  if (isRelative) {
+    const hashIndex = trimmed.indexOf("#");
+    const hash = hashIndex >= 0 ? trimmed.slice(hashIndex) : "";
+    const beforeHash = hashIndex >= 0 ? trimmed.slice(0, hashIndex) : trimmed;
+    const queryIndex = beforeHash.indexOf("?");
+    const search = queryIndex >= 0 ? beforeHash.slice(queryIndex) : "";
+    const targetPath = options?.currentFilePath
+      ? resolveRelativePath(trimmed, options.currentFilePath)
+      : safeDecode((beforeHash.split("?")[0] ?? "").replace(/^\.\//, ""));
+    if (!targetPath) return null;
+    return buildDocumentRoute(
+      targetPath,
+      options?.currentScope ?? "workspace",
+      {
+        hash,
+        search,
+      },
+    );
+  }
+
+  return null;
+}
+
+export function safeDecode(value: string): string {
   try {
     return decodeURIComponent(value);
   } catch {
@@ -105,7 +240,9 @@ export function resolveRelativePath(
   const fromDirParts = cleanFrom.includes("/")
     ? cleanFrom.split("/").slice(0, -1)
     : [];
-  const relClean = relativePath.split("?")[0]?.split("#")[0] ?? relativePath;
+  const relClean = safeDecode(
+    relativePath.split("?")[0]?.split("#")[0] ?? relativePath,
+  );
   const relParts = relClean.split("/").filter((p) => p !== "" && p !== ".");
   const resultParts = [...fromDirParts];
   for (const part of relParts) {
@@ -173,25 +310,10 @@ export function resolveLinkTarget(
     if (targetPath) return resolvePath(targetPath, currentScope);
   }
 
-  if (trimmed.startsWith("openlia://")) {
-    try {
-      const url = new URL(trimmed);
-      const host = url.host.toLowerCase();
-      const path = safeDecode(url.pathname.replace(/^\/+/, "")).replace(
-        /^\/+|\/+$/g,
-        "",
-      );
-      if (host === "workspace") {
-        return path ? resolvePath(path, "workspace") : null;
-      }
-      if (host === "skills" || host === "skill") {
-        return path ? resolvePath(path, "skills") : null;
-      }
-      if (host === "agent") {
-        return path ? resolvePath(path, "agent") : null;
-      }
-    } catch {
-      // Continue to fallback parsing
+  if (isOpenLiaUri(trimmed)) {
+    const parsed = parseOpenLiaUri(trimmed);
+    if (parsed) {
+      return resolvePath(parsed.path, parsed.scope);
     }
   }
 
@@ -228,10 +350,9 @@ export function resolveLinkTarget(
     candidate.startsWith("skill/")
   ) {
     const withoutPrefix = candidate.replace(/^\/?skills?\//, "");
-    const path = safeDecode(withoutPrefix.split("?")[0] ?? "").replace(
-      /^\/+|\/+$/g,
-      "",
-    );
+    const path = safeDecode(
+      withoutPrefix.split("#")[0]?.split("?")[0] ?? "",
+    ).replace(/^\/+|\/+$/g, "");
     return path ? resolvePath(path, "skills") : null;
   }
 
@@ -242,19 +363,17 @@ export function resolveLinkTarget(
     candidate.startsWith("file/")
   ) {
     const withoutPrefix = candidate.replace(/^\/?files?\//, "");
-    const path = safeDecode(withoutPrefix.split("?")[0] ?? "").replace(
-      /^\/+|\/+$/g,
-      "",
-    );
+    const path = safeDecode(
+      withoutPrefix.split("#")[0]?.split("?")[0] ?? "",
+    ).replace(/^\/+|\/+$/g, "");
     return path ? resolvePath(path, "workspace") : null;
   }
 
   if (candidate.startsWith("/agent/") || candidate.startsWith("agent/")) {
     const withoutPrefix = candidate.replace(/^\/?agent\//, "");
-    const path = safeDecode(withoutPrefix.split("?")[0] ?? "").replace(
-      /^\/+|\/+$/g,
-      "",
-    );
+    const path = safeDecode(
+      withoutPrefix.split("#")[0]?.split("?")[0] ?? "",
+    ).replace(/^\/+|\/+$/g, "");
     return path ? resolvePath(path, "agent") : null;
   }
 
@@ -262,20 +381,27 @@ export function resolveLinkTarget(
     candidate.startsWith("/workspace/") ||
     candidate.startsWith("workspace/")
   ) {
-    const path = candidate
-      .replace(/^\/?workspace\//, "")
-      .replace(/^\/+|\/+$/g, "");
+    const withoutPrefix = candidate.replace(/^\/?workspace\//, "");
+    const path = safeDecode(
+      withoutPrefix.split("#")[0]?.split("?")[0] ?? "",
+    ).replace(/^\/+|\/+$/g, "");
     return path ? resolvePath(path, "workspace") : null;
   }
 
+  const candidateWithoutHashOrQuery = safeDecode(
+    candidate.split("#")[0]?.split("?")[0] ?? candidate,
+  );
   const matchedFile = findMatchingWorkspaceFile(
-    candidate,
+    candidateWithoutHashOrQuery,
     entriesForScope(currentScope).filter((entry) => entry.kind === "file"),
   );
   if (matchedFile) return resolvePath(matchedFile.path, currentScope);
 
-  if (hasFileExtension(candidate) || candidate.includes("/")) {
-    const path = candidate.replace(/^\/+|\/+$/g, "");
+  if (
+    hasFileExtension(candidateWithoutHashOrQuery) ||
+    candidateWithoutHashOrQuery.includes("/")
+  ) {
+    const path = candidateWithoutHashOrQuery.replace(/^\/+|\/+$/g, "");
     return path ? resolvePath(path, currentScope) : null;
   }
 

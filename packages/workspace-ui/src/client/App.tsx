@@ -21,20 +21,40 @@ import { FileNavigator } from "./features/documents/FileNavigator";
 import { GoToModal } from "./GoToModal";
 import { MoveFileDialog } from "./MoveFileDialog";
 import { diffLines } from "./markdown";
-import { resolveLinkTarget } from "./openliaLinks";
+import { slugifyHeading } from "./markdownLinks";
+import { resolveLinkTarget, safeDecode } from "./openliaLinks";
 import { RenameFileDialog } from "./RenameFileDialog";
 
 interface RouteState {
   path: string | undefined;
   view: WorkspaceView | undefined;
   scope: DocumentScope;
+  hash?: string | undefined;
+}
+
+function scrollToFragment(fragment: string | undefined) {
+  if (typeof document === "undefined" || !fragment) return;
+  const decoded = safeDecode(fragment.replace(/^#/, "")).trim();
+  if (!decoded) return;
+  const run = () => {
+    const target =
+      document.getElementById(decoded) ??
+      document.getElementById(slugifyHeading(decoded));
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => requestAnimationFrame(run));
+  } else {
+    setTimeout(run, 0);
+  }
 }
 
 function parseRouteFromLocation(): RouteState {
   if (typeof window === "undefined") {
     return { path: undefined, scope: "workspace", view: undefined };
   }
-  const { pathname, search } = window.location;
+  const { hash: rawHash, pathname, search } = window.location;
+  const hash = rawHash || undefined;
   const params = new URLSearchParams(search);
   const rawView = params.get("view");
   const view: WorkspaceView | undefined =
@@ -54,9 +74,10 @@ function parseRouteFromLocation(): RouteState {
     const encoded = pathname.slice("/skills".length).replace(/^\/+/, "");
     try {
       const decoded = decodeURIComponent(encoded).replace(/^\/+/, "");
-      return { path: decoded || undefined, scope: "skills", view };
+      return { hash, path: decoded || undefined, scope: "skills", view };
     } catch {
       return {
+        hash,
         path: encoded.replace(/^\/+/, "") || undefined,
         scope: "skills",
         view,
@@ -68,9 +89,10 @@ function parseRouteFromLocation(): RouteState {
     const encoded = pathname.slice("/agent".length).replace(/^\/+/, "");
     try {
       const decoded = decodeURIComponent(encoded).replace(/^\/+/, "");
-      return { path: decoded || undefined, scope: "agent", view };
+      return { hash, path: decoded || undefined, scope: "agent", view };
     } catch {
       return {
+        hash,
         path: encoded.replace(/^\/+/, "") || undefined,
         scope: "agent",
         view,
@@ -82,9 +104,10 @@ function parseRouteFromLocation(): RouteState {
     const encoded = pathname.slice("/files/".length);
     try {
       const decoded = decodeURIComponent(encoded).replace(/^\/+/, "");
-      return { path: decoded || undefined, scope: "workspace", view };
+      return { hash, path: decoded || undefined, scope: "workspace", view };
     } catch {
       return {
+        hash,
         path: encoded.replace(/^\/+/, "") || undefined,
         scope: "workspace",
         view,
@@ -93,7 +116,7 @@ function parseRouteFromLocation(): RouteState {
   }
 
   const queryPath = params.get("path")?.trim().replace(/^\/+/, "");
-  return { path: queryPath || undefined, scope: queryScope, view };
+  return { hash, path: queryPath || undefined, scope: queryScope, view };
 }
 
 function pushRouteToHistory(
@@ -101,6 +124,7 @@ function pushRouteToHistory(
   view?: WorkspaceView | undefined,
   replace = false,
   scope: DocumentScope = "workspace",
+  hash?: string | undefined,
 ) {
   if (typeof window === "undefined") return;
   const cleanPath = path?.replace(/^\/+/, "");
@@ -122,8 +146,9 @@ function pushRouteToHistory(
     params.delete("view");
   }
   const query = params.toString();
-  const nextUrl = query ? `${nextPathname}?${query}` : nextPathname;
-  const currentUrl = `${window.location.pathname}${window.location.search}`;
+  const cleanHash = hash ? (hash.startsWith("#") ? hash : `#${hash}`) : "";
+  const nextUrl = `${query ? `${nextPathname}?${query}` : nextPathname}${cleanHash}`;
+  const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   if (nextUrl === currentUrl) return;
   if (replace) {
     window.history.replaceState(null, "", nextUrl);
@@ -321,6 +346,7 @@ export function App({ api }: { api: WorkspaceApi }) {
         replaceUrl?: boolean | undefined;
         knownEntries?: WorkspaceTreeEntry[] | undefined;
         scope?: DocumentScope | undefined;
+        hash?: string | undefined;
       },
     ) => {
       const currentScope = activeScopeRef.current;
@@ -381,7 +407,11 @@ export function App({ api }: { api: WorkspaceApi }) {
             nextView,
             options?.replaceUrl,
             targetScope,
+            options?.hash,
           );
+          if (options?.hash) {
+            scrollToFragment(options.hash);
+          }
         } catch (innerError) {
           if (
             innerError instanceof ApiError &&
@@ -443,9 +473,11 @@ export function App({ api }: { api: WorkspaceApi }) {
           const route = parseRouteFromLocation();
           if (route.path) {
             await openPath(route.path, {
+              hash: route.hash,
               knownEntries: loadedEntries,
               preferredView: route.view,
               replaceUrl: true,
+              scope: route.scope,
             });
           }
         }
@@ -469,6 +501,7 @@ export function App({ api }: { api: WorkspaceApi }) {
       const route = parseRouteFromLocation();
       if (route.path) {
         void openPath(route.path, {
+          hash: route.hash,
           preferredView: route.view,
           replaceUrl: true,
           scope: route.scope,
@@ -824,18 +857,35 @@ export function App({ api }: { api: WorkspaceApi }) {
   }
 
   function handleNavigateLink(href: string) {
+    const hashIndex = href.indexOf("#");
+    const fragment = hashIndex >= 0 ? href.slice(hashIndex) : undefined;
     const resolved = resolveLinkTarget(href, {
+      agentTree: agentEntries,
       currentFilePath: file?.path ?? artifact?.path,
       currentScope: activeScope,
       skillsTree: skillsEntries,
       tree: workspaceEntries,
     });
-    if (resolved?.kind === "workspace" || resolved?.kind === "skills") {
+    if (
+      resolved?.kind === "workspace" ||
+      resolved?.kind === "skills" ||
+      resolved?.kind === "agent"
+    ) {
+      const targetScope = resolved.scope ?? resolved.kind;
+      const currentPath = file?.path ?? artifact?.path;
+      if (
+        targetScope === activeScope &&
+        resolved.path === currentPath &&
+        fragment
+      ) {
+        pushRouteToHistory(currentPath, view, false, targetScope, fragment);
+        scrollToFragment(fragment);
+        return;
+      }
       guardDirtyNavigation("opening another document", () => {
         void openPath(resolved.path, {
-          scope:
-            resolved.scope ??
-            (resolved.kind === "skills" ? "skills" : "workspace"),
+          hash: fragment,
+          scope: targetScope,
         });
       });
     }

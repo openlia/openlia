@@ -7,6 +7,12 @@ import { CalendarGantt, GanttChart } from "./calendar/GanttChart";
 import { ChartBar, ChartLine, ChartPanel, ChartPie } from "./charts/ChartPanel";
 import { ChartSankey, SankeyDiagram } from "./charts/SankeyDiagram";
 import { NamedForm } from "./NamedForm";
+import {
+  OpenLiaCallout,
+  OpenLiaMarkDownRenderer,
+  OpenLiaSteps,
+  OpenLiaTextContent,
+} from "./OpenLiaMarkdownComponents";
 import { OpenLiaTable } from "./table/Table";
 
 export { normalizeOpenUIProgram };
@@ -28,6 +34,13 @@ export const openliaComponents = [
 export const openliaLibrary = openuiLibrary.extend({
   components: {
     add: openliaComponents,
-    override: [NamedForm, OpenLiaTable],
+    override: [
+      NamedForm,
+      OpenLiaCallout,
+      OpenLiaMarkDownRenderer,
+      OpenLiaSteps,
+      OpenLiaTable,
+      OpenLiaTextContent,
+    ],
   },
 });
