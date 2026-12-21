@@ -12,6 +12,15 @@ This deployment runs Hermes Agent with persistent state under `/opt/data` and us
 - Never place raw API keys, passwords, or private keys into workspace documents or prompts; credentials belong in the runtime environment or secret store.
 - Require explicit user confirmation before sending external messages, modifying external accounts, making purchases, or deleting user data.
 
+<!-- BEGIN OPENLIA MANAGED WORKSPACE MARKDOWN -->
+
+## Markdown formatting in Workspace UI
+
+- Workspace UI renders Markdown strictly as GitHub Flavored Markdown (`remark-gfm`) with raw HTML escaped as literal text.
+- Do not write raw HTML tags (such as `<br>`, `<details>`, or `<table>`) in workspace Markdown documents or skills; use standard Markdown instead (lists, blank lines between entries, Markdown tables, or fenced ` ```openui ` blocks).
+
+<!-- END OPENLIA MANAGED WORKSPACE MARKDOWN -->
+
 <!-- BEGIN OPENLIA MANAGED OPENUI -->
 
 ## Inline OpenUI in Markdown (`openui` blocks)
