@@ -71,6 +71,7 @@ test: build-operator
 	$(GO) run ./cmd/release-manifest check
 	$(TEST_PYTHON) tests/test_link_rewriter.py
 	$(TEST_PYTHON) tests/test_dashboard_auth_whitelist.py
+	$(TEST_PYTHON) tests/test_schema_hook.py
 	$(BUN) run test
 	$(GO) test ./...
 

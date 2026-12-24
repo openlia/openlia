@@ -188,12 +188,19 @@ For recursive validation (`--recursive`), exit codes follow strict precedence: *
 
 ## 5. Hermes Agent Workflow
 
-OpenLia manages a bounded `<!-- BEGIN OPENLIA DOCUMENT CONTRACTS -->` block in `/opt/data/AGENTS.md` (reconciled idempotently on `openlia deploy` without disturbing user-authored instructions). Hermes is instructed to:
+OpenLia combines three lightweight layers so Hermes Agent uses Workspace Schemas reliably without blocking normal writing or adding overhead to unbound folders:
 
-1. Run `openlia-schema resolve <path> --json` before creating or editing Markdown documents in a project folder.
-2. Read the governing `.openlia/schemas/*.yaml` file when a document is bound.
-3. Run `openlia-schema validate <path> --json` after writing or updating the document and fix violations before concluding.
-4. Surface configuration errors (`error`, exit code `2`) to the user instead of modifying schemas silently.
+1. **Managed `AGENTS.md` Document Contracts**: OpenLia maintains a bounded `<!-- BEGIN OPENLIA DOCUMENT CONTRACTS -->` block in `/opt/data/AGENTS.md` (reconciled idempotently on `openlia deploy` without disturbing user-authored instructions). Hermes is instructed to:
+   - Run `openlia-schema resolve <path> --json` before creating or editing Markdown documents in a project folder and read the governing `.openlia/schemas/*.yaml` file when bound.
+   - Run `openlia-schema validate <path> --json` (or `openlia-schema validate --recursive <folder> --json` after multi-file edits) and fix violations before concluding.
+   - Handle new workspace domains **case-by-case**: never silently auto-create `.openlia/schemas.toml`; keep ad-hoc notes unbound, propose a schema for recurring structured domains, and create one only when the user requests or confirms it.
+   - Follow a **safe schema evolution** workflow when asked to update an existing schema: load the `workspace-schemas` skill, edit the registry or schema YAML, verify with `openlia-schema doctor <folder> --json` (exit code `0`), run `openlia-schema validate --recursive <folder> --json` to assess impact on existing files, report regressions, and ask the user before migrating historical documents (never fabricating missing facts).
+2. **Bundled `workspace-schemas` Skill**: OpenLia seeds `workspace-schemas` (`openlia://skills/workspace-schemas/SKILL.md` and `references/examples.md`) into `/opt/data/skills/` on first deploy (preserving user edits on upgrades). It gives Hermes a concise, `schematter`-verified reference for `.openlia/schemas.toml`, upstream Document Schema `draft/2026-06` keywords, invalid keywords to avoid, copy-ready templates, and the safe schema evolution checklist.
+3. **Advisory Post-Write Schema Alert Hook**: Inside the Hermes container, `openlia_schema_hook.py` (installed via `.pth` startup hook alongside OpenLia's link rewriter) observes Hermes `write_file` and `patch` tool completions on Markdown files under `OPENLIA_WORKSPACE_ROOT`:
+   - **Non-blocking and fail-open**: File writes are never blocked or reverted, and missing binaries or timeouts fail open silently.
+   - **Zero overhead for unbound folders**: If no ancestor `.openlia/schemas.toml` exists, no subprocess is spawned.
+   - **Alert on violation or config error only**: When validation returns `invalid` (exit `1`) or `error` (exit `2`), structured diagnostics and next-step guidance are attached directly to the tool result (`schema_validation` JSON field or `[OPENLIA SCHEMA ALERT]` text block) so Hermes sees the issue immediately and self-corrects. Valid and unbound writes remain untouched.
+   - **Opt-out**: Set `OPENLIA_SCHEMA_POST_WRITE_HOOK=0` in the Hermes environment to disable automatic post-write checks.
 
 ---
 

@@ -121,6 +121,8 @@ COPY --chmod=0644 docker/openlia_link_rewriter.py /tmp/openlia_link_rewriter.py
 COPY --chmod=0644 docker/openlia_link_rewriter.pth /tmp/openlia_link_rewriter.pth
 COPY --chmod=0644 docker/openlia_dashboard_auth.py /tmp/openlia_dashboard_auth.py
 COPY --chmod=0644 docker/openlia_dashboard_auth.pth /tmp/openlia_dashboard_auth.pth
+COPY --chmod=0644 docker/openlia_schema_hook.py /tmp/openlia_schema_hook.py
+COPY --chmod=0644 docker/openlia_schema_hook.pth /tmp/openlia_schema_hook.pth
 RUN /opt/hermes/.venv/bin/python - <<'PY'
 import pathlib
 import shutil
@@ -133,6 +135,8 @@ for name in (
     "openlia_link_rewriter.pth",
     "openlia_dashboard_auth.py",
     "openlia_dashboard_auth.pth",
+    "openlia_schema_hook.py",
+    "openlia_schema_hook.pth",
 ):
     src = pathlib.Path("/tmp") / name
     dst = target / name

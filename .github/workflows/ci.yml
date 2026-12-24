@@ -95,9 +95,12 @@ jobs:
         run: make build
 
       - name: Run Python unit tests
+        env:
+          OPENLIA_REQUIRE_SCHEMATTER: "1"
         run: |
           python3 tests/test_link_rewriter.py
           python3 tests/test_dashboard_auth_whitelist.py
+          python3 tests/test_schema_hook.py
 
       - name: Run CLI smoke harness
         run: python3 tests/smoke.py --mode cli --openlia-bin ./openlia
@@ -130,4 +133,4 @@ jobs:
             -e OPENLIA_WORKSPACE_UI_PUBLIC_ORIGIN=https://workspace.example.test \
             --entrypoint /opt/hermes/.venv/bin/python \
             openlia-hermes:ci \
-            -c 'from gateway.platforms.base import BasePlatformAdapter; assert getattr(BasePlatformAdapter.send, "_openlia_patched", False); from openlia_link_rewriter import rewrite_openlia_links; assert rewrite_openlia_links("openlia://workspace/docs/start.md") == "https://workspace.example.test/files/docs/start.md"; assert rewrite_openlia_links("openlia://skills/weather/SKILL.md") == "https://workspace.example.test/skills/weather/SKILL.md"'
+            -c 'from gateway.platforms.base import BasePlatformAdapter; assert getattr(BasePlatformAdapter.send, "_openlia_patched", False); from openlia_link_rewriter import rewrite_openlia_links; assert rewrite_openlia_links("openlia://workspace/docs/start.md") == "https://workspace.example.test/files/docs/start.md"; assert rewrite_openlia_links("openlia://skills/weather/SKILL.md") == "https://workspace.example.test/skills/weather/SKILL.md"; import openlia_schema_hook; assert hasattr(openlia_schema_hook, "install_schema_hook"); import model_tools; assert getattr(model_tools.handle_function_call, "_openlia_schema_patched", False)'

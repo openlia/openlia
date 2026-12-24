@@ -1,0 +1,1 @@
+import openlia_schema_hook; openlia_schema_hook.install_schema_hook()

@@ -16,8 +16,12 @@ func TestEmbeddedReleaseAssetsPresent(t *testing.T) {
 		"docker/locho.Dockerfile",
 		"docker/workspace-ui.Dockerfile",
 		"docker/secret-source.sh",
+		"docker/openlia_schema_hook.py",
+		"docker/openlia_schema_hook.pth",
 		"profile/SOUL.md",
 		"profile/AGENTS.md",
+		"profile/skills/workspace-schemas/SKILL.md",
+		"profile/skills/workspace-schemas/references/examples.md",
 		"examples/locho/relay.toml.example",
 		"examples/locho/relay.env.example",
 	}

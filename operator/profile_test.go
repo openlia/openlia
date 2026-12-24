@@ -264,7 +264,12 @@ func TestRenderDocumentContractsBlockReplacesInPlaceAndRejectsMalformedMarkers(t
 	if strings.Count(text, documentContractsBlockStart) != 1 || strings.Contains(text, "outdated contract guidance") {
 		t.Fatalf("expected managed document contracts block to be replaced cleanly:\n%s", text)
 	}
-	if !strings.Contains(text, "openlia-schema resolve <path> --json") || !strings.Contains(text, "Custom user header.") || !strings.Contains(text, "Custom footer.") {
+	if !strings.Contains(text, "openlia-schema resolve <path> --json") ||
+		!strings.Contains(text, "openlia://skills/workspace-schemas/SKILL.md") ||
+		!strings.Contains(text, "openlia-schema doctor <folder> --json") ||
+		!strings.Contains(text, "openlia-schema validate --recursive <folder> --json") ||
+		!strings.Contains(text, "Custom user header.") ||
+		!strings.Contains(text, "Custom footer.") {
 		t.Fatalf("expected updated guidance and preserved user sections:\n%s", text)
 	}
 
@@ -315,5 +320,50 @@ func TestProfileSyncPreservesWorkspaceSchemas(t *testing.T) {
 	gotSchema, err := os.ReadFile(schemaFile)
 	if err != nil || string(gotSchema) != wantSchema {
 		t.Fatalf("schema yaml not preserved: got %q, err=%v", gotSchema, err)
+	}
+}
+
+func TestProfileSyncSeedsAndPreservesWorkspaceSchemasSkill(t *testing.T) {
+	repo := t.TempDir()
+	runtime := filepath.Join(t.TempDir(), "runtime")
+	for path, contents := range map[string]string{
+		filepath.Join(repo, "profile", "SOUL.md"):                                                  "# Soul\n",
+		filepath.Join(repo, "profile", "AGENTS.md"):                                                "# Agents\n",
+		filepath.Join(repo, "profile", "skills", "workspace-schemas", "SKILL.md"):                  "# Workspace Schemas Skill\n",
+		filepath.Join(repo, "profile", "skills", "workspace-schemas", "references", "examples.md"): "# Examples\n",
+		filepath.Join(repo, "release", "manifest.json"):                                            `{"openlia":"test"}`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	config := testConfig(repo, runtime)
+	if _, err := NewProfileOperator(config).Sync(); err != nil {
+		t.Fatal(err)
+	}
+
+	skillPath := filepath.Join(config.DataRoot, "skills", "workspace-schemas", "SKILL.md")
+	examplesPath := filepath.Join(config.DataRoot, "skills", "workspace-schemas", "references", "examples.md")
+	if got, err := os.ReadFile(skillPath); err != nil || string(got) != "# Workspace Schemas Skill\n" {
+		t.Fatalf("expected workspace-schemas SKILL.md to be seeded: got %q, err=%v", got, err)
+	}
+	if got, err := os.ReadFile(examplesPath); err != nil || string(got) != "# Examples\n" {
+		t.Fatalf("expected workspace-schemas examples.md to be seeded: got %q, err=%v", got, err)
+	}
+
+	// User edits to seeded skill must survive subsequent syncs.
+	customSkill := "# Custom Workspace Schemas Skill\n"
+	if err := os.WriteFile(skillPath, []byte(customSkill), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewProfileOperator(config).Sync(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(skillPath); err != nil || string(got) != customSkill {
+		t.Fatalf("expected user edits to workspace-schemas SKILL.md to be preserved: got %q, err=%v", got, err)
 	}
 }
