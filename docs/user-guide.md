@@ -52,6 +52,7 @@ The **Workspace UI** provides a browser interface for documents and Hermes skill
 - **Access**: Served at your configured `[workspace-ui].public_origin` domain (behind an HTTPS reverse proxy attached to `workspace-ui`) or privately at <http://127.0.0.1:8089> via `locho attach`.
 - **Workspace**: Browse, preview, edit, create, upload, move, rename, and delete documents in `/opt/data/workspace`.
 - **Inline OpenUI Views (`openui` blocks)**: Fenced ` ```openui ` blocks inside Markdown documents render interactive **Calendar** (`CalendarMonth`, `CalendarWeek`, `CalendarGantt`/`GanttChart`, `Calendar`) and **Chart** (`ChartBar`, `ChartLine`, `ChartPie`, `ChartSankey`/`SankeyDiagram`) views, as well as `Table`, `Card`, `Stack`, and `Tabs` layouts, backed by inline data or external `.rem` / `.json` workspace files.
+- **Workspace Schemas (`.openlia/schemas.toml`)**: Opt-in directory-scoped [Document Schema (`draft/2026-06`)](workspace-schemas.md) validation for Markdown projects inside `/opt/data/workspace`. Workspace UI displays schema bindings, clickable schema links, manual and post-save validation (never blocking incomplete drafts), structured diagnostics, and bounded folder validation.
 - **Skills**: Browse and author files in `/opt/data/skills`; changes modify the instructions and resources Hermes uses for those skills. Skill and workspace links open in their corresponding UI scopes.
 - **Agent**: Inspect and edit `SOUL.md`, `AGENTS.md`, and files under `/opt/data/memories` directly in the **Agent** scope.
 - **Folder deletion**: Deleting a folder removes its contents after confirmation. Folders containing protected directories or symlinks are rejected to avoid deleting hidden runtime data.
@@ -96,7 +97,7 @@ All persistent agent state lives under `/opt/data` on the agent machine and is c
 └── workspace/         # Your plain-text files, projects, notes, and scripts
 ```
 
-- **Persona & Instructions (`SOUL.md` & `AGENTS.md`)**: Seeded **once** on initial bootstrap from `profile/SOUL.md` and `profile/AGENTS.md` when missing. Subsequent `openlia deploy` runs never overwrite your or the agent's edits (only the bounded `output_language` block in `SOUL.md` and `openlia://` link guidance block in `AGENTS.md` are reconciled). Both files are backed up and restored naturally with `/opt/data`.
+- **Persona & Instructions (`SOUL.md` & `AGENTS.md`)**: Seeded **once** on initial bootstrap from `profile/SOUL.md` and `profile/AGENTS.md` when missing. Subsequent `openlia deploy` runs never overwrite your or the agent's edits (only the bounded `output_language` block in `SOUL.md` and the `openlia://` link and Document Contracts blocks in `AGENTS.md` are reconciled). Both files are backed up and restored naturally with `/opt/data`.
 - **Workspace (`/opt/data/workspace`)**: The agent's default working directory. Keep your notes, scripts, and project files here; you can organize subdirectories freely or maintain local Git repositories inside your workspace.
 - **Memories (`/opt/data/memories`)**: Managed through Hermes' native memory tools (`MEMORY.md` and `USER.md`) and editable in the Hermes Web Dashboard.
 

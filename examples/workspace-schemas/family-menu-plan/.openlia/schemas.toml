@@ -1,0 +1,13 @@
+version = 1
+
+[schemas.weekly-menu]
+match = ["thuc-don-tuan-*.md"]
+schema = "schemas/weekly-menu.yaml"
+
+[schemas.recipe]
+match = ["recipes/**/*.md"]
+schema = "schemas/recipe.yaml"
+
+[schemas.family-profile]
+match = ["ho-so-an-uong-gia-dinh.md"]
+schema = "schemas/family-profile.yaml"

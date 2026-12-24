@@ -70,7 +70,7 @@ flowchart TD
 | [`operator/`](../operator)                                 | Go                        | Target runtime orchestration: Compose lifecycle, config reconciliation, Locho attachments, Age backups.      |
 | [`internal/`](../internal)                                 | Go                        | Shared internal packages: `awscredentials`, `errors`, `releaseinfo`.                                         |
 | [`packages/openlia-browser/`](../packages/openlia-browser) | TypeScript / Node / Bun   | Playwright MCP supervisor and lease-enforcing Streamable HTTP `/mcp` relay.                                  |
-| [`packages/workspace-ui/`](../packages/workspace-ui)       | TypeScript / React / Bun  | Browser UI for browsing, previewing, and editing workspace documents and Hermes skills.                      |
+| [`packages/workspace-ui/`](../packages/workspace-ui)       | TypeScript / React / Bun  | Browser UI, shared Workspace Schema resolver/validator (`src/server/schemas/`), and `openlia-schema` CLI.    |
 | [`profile/`](../profile)                                   | Markdown                  | Base `SOUL.md` and `AGENTS.md` templates seeded into `/opt/data/` on initialization.                         |
 | [`docker/`](../docker)                                     | Dockerfile / Shell / YAML | Hermes, Workspace UI, Locho, and backup-scheduler images; secret-source wrapper; and Compose stack.          |
 | [`examples/`](../examples)                                 | TOML / Env                | Example profile configs (`examples/profiles/dev/`) and Locho attachment/relay templates (`examples/locho/`). |
@@ -89,7 +89,7 @@ flowchart TD
 - **Hermes API & Dashboard Environment (`api-server.env`)**:
   - [`ensureAPIServerEnv`](../operator/attachments.go) and [`RotateAuth`](../operator/auth.go) propagate `API_SERVER_KEY`, `HERMES_DASHBOARD_BASIC_AUTH_*`, `HERMES_DASHBOARD_OIDC_*`, and `HERMES_DASHBOARD_PUBLIC_URL` from `runtime/secrets/hermes.env` into `runtime/secrets/api-server.env` so upstream s6's `api-server` (`:8642`) and `dashboard` (`:9119`) services receive them via container environment.
 - **Base `SOUL.md` and `AGENTS.md`**:
-  - Embedded base [`profile/SOUL.md`](../profile/SOUL.md) and [`profile/AGENTS.md`](../profile/AGENTS.md) are seeded into `/opt/data/SOUL.md` and `/opt/data/AGENTS.md` if missing during initial deployment, with the managed output language block updated in `SOUL.md`.
+  - Embedded base [`profile/SOUL.md`](../profile/SOUL.md) and [`profile/AGENTS.md`](../profile/AGENTS.md) are seeded into `/opt/data/SOUL.md` and `/opt/data/AGENTS.md` if missing during initial deployment, with the managed output language block updated in `SOUL.md` and the managed `openlia://` link and Document Contracts (`openlia-schema`) blocks reconciled idempotently in `AGENTS.md`.
 
 ---
 
@@ -101,5 +101,6 @@ All pinned component versions and digests live in [`release/manifest.json`](../r
 - `hermes` (`nousresearch/hermes-agent` tag & digest)
 - `locho` (`trchopan/locho` version & checksums)
 - `bun` (`oven-sh/bun` version & checksums)
+- `schematter` (`iwe-org/schematter` version & checksums for offline Document Schema validation)
 
 Run `go run ./cmd/release-manifest sync` after editing `release/manifest.json`, and verify with `go run ./cmd/release-manifest check`.

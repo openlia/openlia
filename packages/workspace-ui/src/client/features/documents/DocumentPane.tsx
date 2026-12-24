@@ -16,6 +16,11 @@ import {
 } from "../../openliaLinks";
 import { ArtifactInspector } from "./ArtifactInspector";
 import { DocumentInspector } from "./DocumentInspector";
+import {
+  type DocumentSchemaResolveState,
+  type DocumentSchemaValidationState,
+  SchemaValidationPanel,
+} from "./SchemaValidationPanel";
 
 export type WorkspaceView = "edit" | "preview" | "info";
 
@@ -50,11 +55,13 @@ function EditorPane({
   file,
   fileLoading,
   onDraftChange,
+  revealLine,
 }: {
   draft: string;
   file: WorkspaceFile;
   fileLoading: boolean;
   onDraftChange: (value: string) => void;
+  revealLine?: { line: number; token: number } | null | undefined;
 }) {
   return (
     <section aria-label="Editor" className="workspace-editor-pane">
@@ -64,6 +71,7 @@ function EditorPane({
         filePath={file.path}
         onChange={onDraftChange}
         readOnly={!file.editable || fileLoading}
+        revealLine={revealLine}
         value={draft}
       />
     </section>
@@ -320,6 +328,12 @@ export function DocumentPane({
   downloadUrl,
   onCreateFile,
   scope = "workspace",
+  schemaResolveState,
+  schemaValidationState,
+  onValidateSchema,
+  onOpenSchema,
+  revealLine,
+  onNavigateToLine,
 }: {
   api?: WorkspaceApi | undefined;
   conflict: string;
@@ -348,6 +362,12 @@ export function DocumentPane({
   downloadUrl?: ((path: string) => string) | undefined;
   onCreateFile?: (() => void) | undefined;
   scope?: DocumentScope | undefined;
+  schemaResolveState?: DocumentSchemaResolveState | undefined;
+  schemaValidationState?: DocumentSchemaValidationState | undefined;
+  onValidateSchema?: (() => void) | undefined;
+  onOpenSchema?: ((schemaPath: string) => void) | undefined;
+  revealLine?: { line: number; token: number } | null | undefined;
+  onNavigateToLine?: ((line: number) => void) | undefined;
 }) {
   const dirty = file !== null && file.content !== draft;
   const canEdit = Boolean(file?.editable);
@@ -533,6 +553,21 @@ export function DocumentPane({
               Loading document...
             </div>
           )}
+          {scope === "workspace" &&
+            isMarkdown &&
+            schemaResolveState &&
+            schemaValidationState &&
+            onValidateSchema &&
+            onOpenSchema && (
+              <SchemaValidationPanel
+                draft={draft}
+                onNavigateToLine={onNavigateToLine}
+                onOpenSchema={onOpenSchema}
+                onValidate={onValidateSchema}
+                resolveState={schemaResolveState}
+                validationState={schemaValidationState}
+              />
+            )}
           {conflict && (
             <div className="alert alert-warning rounded-none" role="alert">
               <div>
@@ -568,6 +603,7 @@ export function DocumentPane({
               file={file}
               fileLoading={fileLoading}
               onDraftChange={onDraftChange}
+              revealLine={revealLine}
             />
           ) : (
             <section

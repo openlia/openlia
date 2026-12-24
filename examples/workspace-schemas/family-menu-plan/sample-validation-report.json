@@ -1,0 +1,76 @@
+{
+  "path": "thuc-don-tuan-2026-12-28-invalid.md",
+  "status": "invalid",
+  "source": "saved",
+  "schema": {
+    "id": "weekly-menu",
+    "path": ".openlia/schemas/weekly-menu.yaml",
+    "registry": ".openlia/schemas.toml"
+  },
+  "violations": [
+    {
+      "keyword": "required",
+      "documentPath": "frontmatter",
+      "breadcrumb": [
+        "frontmatter"
+      ],
+      "schemaPath": "/frontmatter/required",
+      "message": "\"week_end\" is a required property",
+      "hint": "Contract for weekly family meal plans. Frontmatter captures the week range, servings, status, and optional budget; the document contains a top-level title with a weekly overview, day-by-day meal sections, a shopping list, and an optional weekend retrospective."
+    },
+    {
+      "keyword": "type",
+      "documentPath": "frontmatter.servings",
+      "breadcrumb": [
+        "frontmatter",
+        "servings"
+      ],
+      "schemaPath": "/frontmatter/properties/servings/type",
+      "message": "\"four\" is not of type \"integer\"",
+      "hint": "Number of household diners covered by the plan."
+    },
+    {
+      "keyword": "enum",
+      "documentPath": "frontmatter.status",
+      "breadcrumb": [
+        "frontmatter",
+        "status"
+      ],
+      "schemaPath": "/frontmatter/properties/status/enum",
+      "message": "\"tentative\" is not one of \"draft\", \"approved\" or \"completed\"",
+      "hint": "Review status of the weekly menu."
+    },
+    {
+      "keyword": "format",
+      "documentPath": "frontmatter.week_start",
+      "breadcrumb": [
+        "frontmatter",
+        "week_start"
+      ],
+      "schemaPath": "/frontmatter/properties/week_start/format",
+      "message": "\"not-a-date\" is not a \"date\"",
+      "hint": "ISO 8601 Monday start date (YYYY-MM-DD)."
+    },
+    {
+      "keyword": "minContains",
+      "documentPath": "Thực đơn tuần 2026-12-28",
+      "breadcrumb": [
+        "Thực đơn tuần 2026-12-28"
+      ],
+      "schemaPath": "/sections/0/sections/2/minContains",
+      "message": "required section \"Danh sách đi chợ\" is missing",
+      "hint": "Consolidated grocery list grouped for shopping."
+    },
+    {
+      "keyword": "additionalSections",
+      "documentPath": "Thực đơn tuần 2026-12-28 > Mục không hợp lệ",
+      "breadcrumb": [
+        "Thực đơn tuần 2026-12-28",
+        "Mục không hợp lệ"
+      ],
+      "schemaPath": "/sections/0/additionalSections",
+      "message": "unexpected section",
+      "hint": "Top-level weekly menu title."
+    }
+  ]
+}

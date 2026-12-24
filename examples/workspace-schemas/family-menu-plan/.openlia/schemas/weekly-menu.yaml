@@ -1,0 +1,95 @@
+$schema: https://document-schema.org/draft/2026-06/schema
+$id: https://openlia.example/schemas/family-menu-plan/weekly-menu
+description: >-
+  Contract for weekly family meal plans. Frontmatter captures the week range,
+  servings, status, and optional budget; the document contains a top-level title
+  with a weekly overview, day-by-day meal sections, a shopping list, and an
+  optional weekend retrospective.
+
+frontmatter:
+  type: object
+  required:
+    - week_start
+    - week_end
+    - servings
+    - status
+  additionalProperties: false
+  properties:
+    week_start:
+      type: string
+      format: date
+      description: ISO 8601 Monday start date (YYYY-MM-DD).
+    week_end:
+      type: string
+      format: date
+      description: ISO 8601 Sunday end date (YYYY-MM-DD).
+    servings:
+      type: integer
+      minimum: 1
+      maximum: 12
+      description: Number of household diners covered by the plan.
+    status:
+      type: string
+      enum:
+        - draft
+        - approved
+        - completed
+      description: Review status of the weekly menu.
+    budget_vnd:
+      type: integer
+      minimum: 0
+      description: Optional grocery budget target in VND.
+
+maxDepth: 3
+
+sections:
+  - header:
+      pattern: "^Thực đơn tuần .+"
+    minContains: 1
+    maxContains: 1
+    description: Top-level weekly menu title.
+    sections:
+      - header:
+          const: "Tổng quan tuần"
+        minContains: 1
+        maxContains: 1
+        description: Summary of nutrition focus, busy days, and prep reminders.
+        blocks:
+          - type: paragraph
+            minContains: 1
+      - header:
+          const: "Lịch ăn theo ngày"
+        minContains: 1
+        maxContains: 1
+        description: Day-by-day breakfast, lunch, and dinner breakdown.
+        sections:
+          - header:
+              pattern: "^(Thứ [2-7]|Chủ nhật) \\(.+\\)$"
+            minContains: 1
+            maxContains: 7
+            description: Daily meal plan heading such as "Thứ 2 (2026-12-21)".
+            blocks:
+              - type: bullet-list
+                minContains: 1
+                minItems: 1
+        additionalSections: false
+      - header:
+          const: "Danh sách đi chợ"
+        minContains: 1
+        maxContains: 1
+        description: Consolidated grocery list grouped for shopping.
+        blocks:
+          - type: bullet-list
+            minContains: 1
+            minItems: 1
+      - header:
+          const: "Ghi chú cuối tuần"
+        minContains: 0
+        maxContains: 1
+        description: Optional retrospective notes after completing the week.
+        blocks:
+          - type: paragraph
+            minContains: 1
+    additionalSections: false
+
+additionalSections: false

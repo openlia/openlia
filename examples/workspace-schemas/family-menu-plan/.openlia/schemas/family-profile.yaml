@@ -1,0 +1,58 @@
+$schema: https://document-schema.org/draft/2026-06/schema
+$id: https://openlia.example/schemas/family-menu-plan/family-profile
+description: >-
+  Contract for the family dietary profile describing diners, allergies,
+  preferences, and weekly constraints.
+
+frontmatter:
+  type: object
+  required:
+    - household_size
+    - updated_at
+  additionalProperties: false
+  properties:
+    household_size:
+      type: integer
+      minimum: 1
+    updated_at:
+      type: string
+      format: date
+    currency:
+      type: string
+
+maxDepth: 2
+
+sections:
+  - header:
+      minLength: 1
+    minContains: 1
+    maxContains: 1
+    description: Dietary profile title heading.
+    sections:
+      - header:
+          const: "Thành viên"
+        minContains: 1
+        maxContains: 1
+        blocks:
+          - type: bullet-list
+            minContains: 1
+            minItems: 1
+      - header:
+          const: "Dị ứng và kiêng kỵ"
+        minContains: 1
+        maxContains: 1
+        blocks:
+          - type: bullet-list
+            minContains: 1
+            minItems: 1
+      - header:
+          const: "Sở thích và nguyên tắc"
+        minContains: 1
+        maxContains: 1
+        blocks:
+          - type: bullet-list
+            minContains: 1
+            minItems: 1
+    additionalSections: false
+
+additionalSections: false

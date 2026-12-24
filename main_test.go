@@ -16,8 +16,12 @@ func TestEmbeddedReleaseAssetsPresent(t *testing.T) {
 		"docker/locho.Dockerfile",
 		"docker/workspace-ui.Dockerfile",
 		"docker/secret-source.sh",
+		"docker/openlia_schema_hook.py",
+		"docker/openlia_schema_hook.pth",
 		"profile/SOUL.md",
 		"profile/AGENTS.md",
+		"profile/skills/workspace-schemas/SKILL.md",
+		"profile/skills/workspace-schemas/references/examples.md",
 		"examples/locho/relay.toml.example",
 		"examples/locho/relay.env.example",
 	}
@@ -38,6 +42,7 @@ func TestEmbeddedBunRuntimeAssets(t *testing.T) {
 		"packages/openlia-browser/dist/server.js",
 		"packages/workspace-ui/dist/server.js",
 		"packages/workspace-ui/dist/openui-authoring.js",
+		"packages/workspace-ui/dist/openlia-schema.js",
 		"packages/workspace-ui/dist/client/index.html",
 	}
 	for _, relPath := range required {

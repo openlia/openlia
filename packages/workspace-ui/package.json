@@ -17,8 +17,9 @@
     "typecheck:storybook": "tsc -p tsconfig.storybook.json --noEmit",
     "build": "bun run build:client && bun run bundle:server",
     "build:client": "vite build",
-    "bundle:server": "bun build src/server/main.ts --target=bun --format=esm --outfile=dist/server.js && bun run bundle:openui",
-    "bundle:openui": "bun build scripts/openui-authoring.ts --target=bun --format=esm --minify --outfile=dist/openui-authoring.js"
+    "bundle:server": "bun build src/server/main.ts --target=bun --format=esm --outfile=dist/server.js && bun run bundle:openui && bun run bundle:schema",
+    "bundle:openui": "bun build scripts/openui-authoring.ts --target=bun --format=esm --minify --outfile=dist/openui-authoring.js",
+    "bundle:schema": "bun build scripts/openlia-schema.ts --target=bun --format=esm --minify --outfile=dist/openlia-schema.js"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.1",

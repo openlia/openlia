@@ -41,6 +41,7 @@ export interface CodeEditorProps {
   readOnly?: boolean;
   minHeight?: string;
   className?: string;
+  revealLine?: { line: number; token: number } | null | undefined;
 }
 
 export function isMarkdownPath(path: string): boolean {
@@ -127,6 +128,7 @@ export function CodeEditor({
   readOnly = false,
   minHeight = "0",
   className = "",
+  revealLine,
 }: CodeEditorProps) {
   const [wrapEnabled, setWrapEnabled] = useState(false);
   const [language, setLanguage] = useState(() => detectLanguage(filePath));
@@ -228,6 +230,22 @@ export function CodeEditor({
       ),
     });
   }, [readOnly]);
+
+  useEffect(() => {
+    if (!revealLine) return;
+    const view = viewRef.current;
+    if (!view) return;
+    const lineNumber = Math.max(
+      1,
+      Math.min(revealLine.line, view.state.doc.lines),
+    );
+    const line = view.state.doc.line(lineNumber);
+    view.dispatch({
+      selection: { anchor: line.from },
+      effects: EditorView.scrollIntoView(line.from, { y: "center" }),
+    });
+    view.focus();
+  }, [revealLine]);
 
   const lineCount = value.split("\n").length;
 
