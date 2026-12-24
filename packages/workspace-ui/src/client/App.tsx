@@ -6,6 +6,7 @@ import type {
   WorkspaceFileMetadata,
   WorkspaceTreeEntry,
 } from "../shared/api";
+import type { SchemaTreeValidationResult } from "../shared/schemas";
 import { ApiError, type WorkspaceApi } from "./api";
 import { isMarkdownPath } from "./CodeEditor";
 import { CreateFileDialog } from "./CreateFileDialog";
@@ -18,6 +19,11 @@ import {
   type WorkspaceView,
 } from "./features/documents/DocumentPane";
 import { FileNavigator } from "./features/documents/FileNavigator";
+import { FolderValidationModal } from "./features/documents/FolderValidationModal";
+import type {
+  DocumentSchemaResolveState,
+  DocumentSchemaValidationState,
+} from "./features/documents/SchemaValidationPanel";
 import { GoToModal } from "./GoToModal";
 import { MoveFileDialog } from "./MoveFileDialog";
 import { diffLines } from "./markdown";
@@ -237,6 +243,39 @@ export function App({ api }: { api: WorkspaceApi }) {
     run: () => void;
   } | null>(null);
 
+  const [schemaResolveState, setSchemaResolveState] =
+    useState<DocumentSchemaResolveState>({
+      status: "idle",
+      result: null,
+      error: "",
+    });
+  const [schemaValidationState, setSchemaValidationState] =
+    useState<DocumentSchemaValidationState>({
+      status: "idle",
+      result: null,
+      stale: false,
+      error: "",
+    });
+  const [revealLine, setRevealLine] = useState<{
+    line: number;
+    token: number;
+  } | null>(null);
+  const [folderValidation, setFolderValidation] = useState<{
+    open: boolean;
+    directory: string;
+    loading: boolean;
+    error: string;
+    result: SchemaTreeValidationResult | null;
+  }>({
+    open: false,
+    directory: "",
+    loading: false,
+    error: "",
+    result: null,
+  });
+  const schemaRequestSeqRef = useRef(0);
+  const folderValidationSeqRef = useRef(0);
+
   const activeScopeRef = useRef<DocumentScope>(activeScope);
   activeScopeRef.current = activeScope;
   const workspaceEntriesRef = useRef<WorkspaceTreeEntry[]>([]);
@@ -338,6 +377,136 @@ export function App({ api }: { api: WorkspaceApi }) {
     }
   }, [api]);
 
+  const resolveDocumentSchema = useCallback(
+    async (docPath: string) => {
+      if (!api.resolveSchema || !isMarkdownPath(docPath)) {
+        setSchemaResolveState({ status: "idle", result: null, error: "" });
+        setSchemaValidationState({
+          status: "idle",
+          result: null,
+          stale: false,
+          error: "",
+        });
+        return;
+      }
+      const reqId = ++schemaRequestSeqRef.current;
+      setSchemaResolveState({ status: "loading", result: null, error: "" });
+      setSchemaValidationState({
+        status: "idle",
+        result: null,
+        stale: false,
+        error: "",
+      });
+      try {
+        const res = await api.resolveSchema(docPath);
+        if (reqId !== schemaRequestSeqRef.current) return;
+        setSchemaResolveState({ status: "ready", result: res, error: "" });
+      } catch (err) {
+        if (reqId !== schemaRequestSeqRef.current) return;
+        setSchemaResolveState({
+          status: "ready",
+          result: null,
+          error:
+            err instanceof Error ? err.message : "Failed to resolve schema",
+        });
+      }
+    },
+    [api],
+  );
+
+  const validateCurrentDocument = useCallback(
+    async (targetPath: string, options?: { content?: string | undefined }) => {
+      if (!api.validateDocumentSchema) return;
+      const reqId = ++schemaRequestSeqRef.current;
+      setSchemaValidationState((prev) => ({
+        status: "validating",
+        result: prev.result,
+        stale: false,
+        error: "",
+      }));
+      try {
+        const res = await api.validateDocumentSchema({
+          path: targetPath,
+          ...(options?.content !== undefined
+            ? { content: options.content }
+            : {}),
+        });
+        if (reqId !== schemaRequestSeqRef.current) return;
+        setSchemaValidationState({
+          status: "ready",
+          result: res,
+          stale: false,
+          error: "",
+        });
+        if (res.schema || res.status === "unbound") {
+          setSchemaResolveState({
+            status: "ready",
+            result: {
+              path: res.path,
+              status:
+                res.status === "unbound"
+                  ? "unbound"
+                  : res.schema
+                    ? "bound"
+                    : "error",
+              ...(res.schema ? { schema: res.schema } : {}),
+              ...(res.error ? { error: res.error } : {}),
+            },
+            error: "",
+          });
+        }
+      } catch (err) {
+        if (reqId !== schemaRequestSeqRef.current) return;
+        setSchemaValidationState({
+          status: "ready",
+          result: null,
+          stale: false,
+          error:
+            err instanceof Error ? err.message : "Failed to validate document",
+        });
+      }
+    },
+    [api],
+  );
+
+  const runFolderValidation = useCallback(
+    async (directory: string) => {
+      if (!api.validateFolderSchemas) return;
+      const reqId = ++folderValidationSeqRef.current;
+      setFolderValidation({
+        open: true,
+        directory,
+        loading: true,
+        error: "",
+        result: null,
+      });
+      try {
+        const res = await api.validateFolderSchemas(directory);
+        if (reqId !== folderValidationSeqRef.current) return;
+        setFolderValidation({
+          open: true,
+          directory,
+          loading: false,
+          error: "",
+          result: res,
+        });
+      } catch (err) {
+        if (reqId !== folderValidationSeqRef.current) return;
+        setFolderValidation({
+          open: true,
+          directory,
+          loading: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Failed to validate folder documents",
+          result: null,
+        });
+      }
+    },
+    [api],
+  );
+
   const openPath = useCallback(
     async (
       path: string,
@@ -398,6 +567,19 @@ export function App({ api }: { api: WorkspaceApi }) {
           setArtifact(null);
           setFile(loaded);
           setDraft(loaded.content);
+          setRevealLine(null);
+          if (targetScope === "workspace" && isMarkdownPath(loaded.path)) {
+            void resolveDocumentSchema(loaded.path);
+          } else {
+            schemaRequestSeqRef.current++;
+            setSchemaResolveState({ status: "idle", result: null, error: "" });
+            setSchemaValidationState({
+              status: "idle",
+              result: null,
+              stale: false,
+              error: "",
+            });
+          }
           const nextView: WorkspaceView =
             options?.preferredView ??
             (isMarkdownPath(loaded.path) ? "preview" : "edit");
@@ -457,7 +639,7 @@ export function App({ api }: { api: WorkspaceApi }) {
         setFileLoading(false);
       }
     },
-    [api],
+    [api, resolveDocumentSchema],
   );
 
   useEffect(() => {
@@ -536,6 +718,19 @@ export function App({ api }: { api: WorkspaceApi }) {
         modified_at: written.modified_at,
         revision: written.revision,
       });
+      if (activeScope === "workspace") {
+        if (
+          isMarkdownPath(file.path) &&
+          api.validateDocumentSchema &&
+          schemaResolveState.result?.status === "bound"
+        ) {
+          void validateCurrentDocument(file.path);
+        } else if (file.path.split("/").includes(".openlia")) {
+          setSchemaValidationState((prev) =>
+            prev.result ? { ...prev, stale: true } : prev,
+          );
+        }
+      }
       return true;
     } catch (error) {
       if (
@@ -555,7 +750,16 @@ export function App({ api }: { api: WorkspaceApi }) {
     } finally {
       setSaving(false);
     }
-  }, [activeScope, api, dirty, draft, file, saving]);
+  }, [
+    activeScope,
+    api,
+    dirty,
+    draft,
+    file,
+    saving,
+    schemaResolveState.result?.status,
+    validateCurrentDocument,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1052,6 +1256,11 @@ export function App({ api }: { api: WorkspaceApi }) {
             }}
             onDeleteFile={(path) => setDeleteTarget(path)}
             onDeleteFolder={(path) => setDeleteFolderTarget(path)}
+            onValidateFolder={
+              activeScope === "workspace" && api.validateFolderSchemas
+                ? (dirPath) => void runFolderValidation(dirPath)
+                : undefined
+            }
             onFilterChange={setFilter}
             onMoveFile={(path) => {
               setMoveError("");
@@ -1112,7 +1321,35 @@ export function App({ api }: { api: WorkspaceApi }) {
             const target = file?.path ?? artifact?.path;
             if (target) handleDownload(target);
           }}
-          onDraftChange={setDraft}
+          onDraftChange={(nextDraft) => {
+            setDraft(nextDraft);
+            setSchemaValidationState((prev) =>
+              prev.result && !prev.stale ? { ...prev, stale: true } : prev,
+            );
+          }}
+          onNavigateToLine={(line) => {
+            setView("edit");
+            pushRouteToHistory(file?.path, "edit", true, activeScope);
+            setRevealLine({ line, token: Date.now() });
+          }}
+          onOpenSchema={(schemaPath) => {
+            guardDirtyNavigation("opening the governing schema", () => {
+              void openPath(schemaPath, {
+                preferredView: "edit",
+                scope: "workspace",
+              });
+            });
+          }}
+          onValidateSchema={() => {
+            if (!file) return;
+            void validateCurrentDocument(
+              file.path,
+              dirty ? { content: draft } : undefined,
+            );
+          }}
+          revealLine={revealLine}
+          schemaResolveState={schemaResolveState}
+          schemaValidationState={schemaValidationState}
           onMove={
             file?.editable
               ? () => {
@@ -1237,6 +1474,23 @@ export function App({ api }: { api: WorkspaceApi }) {
           onConfirm={() => void handleDeleteFolderConfirm()}
         />
       )}
+
+      <FolderValidationModal
+        directory={folderValidation.directory}
+        error={folderValidation.error}
+        loading={folderValidation.loading}
+        onClose={() =>
+          setFolderValidation((prev) => ({ ...prev, open: false }))
+        }
+        onOpenDocument={(docPath) => {
+          guardDirtyNavigation("opening another document", () => {
+            void openPath(docPath, { scope: "workspace" });
+          });
+        }}
+        onRerun={() => void runFolderValidation(folderValidation.directory)}
+        open={folderValidation.open}
+        result={folderValidation.result}
+      />
 
       {pendingAction && (
         <DirtyDraftDialog

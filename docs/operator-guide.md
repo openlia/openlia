@@ -370,7 +370,7 @@ OpenLia uses client-side [Age](https://age-encryption.org/) encryption for durab
 - The **Operator Machine** holds the private recovery key (`backup-identity.txt`).
 - The **Agent Machine** receives only the public recipient and can encrypt archives, never decrypt them.
 - **Included in Durable Backups (`/opt/data` $\rightarrow$ `hermes/`)**:
-  - Workspace files (`/opt/data/workspace/**`)
+  - Workspace files (`/opt/data/workspace/**`), including directory-scoped Workspace Schema registries and schemas (`**/.openlia/schemas.toml`, `**/.openlia/schemas/*.yaml`)
   - Hermes session and state SQLite databases (`state.db`, `state.db-wal`) and Kanban databases (`kanban.db`, `kanban/boards/*/kanban.db`)
   - Persistent memories (`memories/MEMORY.md`, `memories/USER.md`)
   - Persona and operating instructions (`SOUL.md`, `AGENTS.md`), which are seeded **once** when missing on initial deployment, preserved across subsequent `openlia deploy` runs, and backed up/restored naturally

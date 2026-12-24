@@ -38,6 +38,7 @@ func TestEmbeddedBunRuntimeAssets(t *testing.T) {
 		"packages/openlia-browser/dist/server.js",
 		"packages/workspace-ui/dist/server.js",
 		"packages/workspace-ui/dist/openui-authoring.js",
+		"packages/workspace-ui/dist/openlia-schema.js",
 		"packages/workspace-ui/dist/client/index.html",
 	}
 	for _, relPath := range required {

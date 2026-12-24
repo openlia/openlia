@@ -24,7 +24,7 @@
     "test:openlia-browser": "bun test packages/openlia-browser/src",
     "test:ui:server": "bun run --cwd packages/workspace-ui test:server",
     "test:ui:client": "bun run --cwd packages/workspace-ui test",
-    "verify-dist": "bun run build && test -s packages/openlia-browser/dist/server.js && test -s packages/workspace-ui/dist/server.js && test -s packages/workspace-ui/dist/client/index.html",
+    "verify-dist": "bun run build && test -s packages/openlia-browser/dist/server.js && test -s packages/workspace-ui/dist/server.js && test -s packages/workspace-ui/dist/openlia-schema.js && test -s packages/workspace-ui/dist/client/index.html",
     "docs:format": "prettier --write \"**/*.md\"",
     "docs:format:check": "prettier --check \"**/*.md\"",
     "docs:lint": "markdownlint-cli2",

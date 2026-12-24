@@ -21,6 +21,7 @@ import {
   validMutationOrigin,
 } from "./auth";
 import { CalendarService } from "./calendar";
+import { SchemaService } from "./schemas/service";
 import { AgentService, WorkspaceError, WorkspaceService } from "./workspace";
 
 export interface WorkspaceHandlerOptions {
@@ -32,6 +33,8 @@ export interface WorkspaceHandlerOptions {
   maxEditableBytes?: number | undefined;
   maxDownloadBytes?: number | undefined;
   maxTreeEntries?: number | undefined;
+  schematterBinary?: string | undefined;
+  schemaTimeoutMs?: number | undefined;
   releaseSha256?: string | undefined;
   authRequired?: boolean | undefined;
   authProvider?: AuthProvider | undefined;
@@ -211,6 +214,15 @@ export function createWorkspaceHandler(options: WorkspaceHandlerOptions) {
     maxEditableBytes: options.maxEditableBytes,
     maxDownloadBytes: options.maxDownloadBytes,
     maxTreeEntries: options.maxTreeEntries,
+  });
+
+  const schemas = new SchemaService({
+    workspaceRoot: options.workspaceRoot,
+    schematterBinary: options.schematterBinary,
+    timeoutMs: options.schemaTimeoutMs,
+    maxDocumentBytes: options.maxEditableBytes,
+    maxTreeDocuments: 200,
+    concurrency: 4,
   });
 
   const skills = options.skillsRoot
@@ -746,6 +758,114 @@ export function createWorkspaceHandler(options: WorkspaceHandlerOptions) {
               maxSmallJsonBytes,
             );
             return json(await calendar.create(body), 201);
+          }
+
+          if (routeScope === "workspace" && apiSubpath === "/schemas/resolve") {
+            if (method === "GET") {
+              if (queryScope && queryScope !== "workspace") {
+                throw new WorkspaceError(
+                  "Schemas are only available in workspace scope",
+                  400,
+                  "scope_mismatch",
+                );
+              }
+              const path = url.searchParams.get("path") ?? "";
+              const resolved = schemas.resolve(path);
+              return json({ schema_version: 1, ok: true, ...resolved });
+            }
+          }
+
+          if (
+            routeScope === "workspace" &&
+            apiSubpath === "/schemas/validate"
+          ) {
+            if (method === "POST") {
+              const body = await readJsonBody<{
+                path?: unknown;
+                content?: unknown;
+                scope?: unknown;
+              }>(
+                request,
+                (options.maxEditableBytes ?? 2 * 1024 * 1024) + 64 * 1024,
+              );
+              const requestedScope =
+                typeof body.scope === "string" ? body.scope : queryScope;
+              if (requestedScope && requestedScope !== "workspace") {
+                throw new WorkspaceError(
+                  "Schemas are only available in workspace scope",
+                  400,
+                  "scope_mismatch",
+                );
+              }
+              if (typeof body.path !== "string") {
+                throw new WorkspaceError(
+                  "path is required",
+                  400,
+                  "invalid_request",
+                );
+              }
+              if (
+                body.content !== undefined &&
+                typeof body.content !== "string"
+              ) {
+                throw new WorkspaceError(
+                  "content must be a string when provided",
+                  400,
+                  "invalid_request",
+                );
+              }
+              const result = await schemas.validateDocument(body.path, {
+                ...(body.content !== undefined
+                  ? { content: body.content }
+                  : {}),
+              });
+              return json({ schema_version: 1, ok: true, ...result });
+            }
+          }
+
+          if (routeScope === "workspace" && apiSubpath === "/schemas") {
+            if (method === "GET") {
+              if (queryScope && queryScope !== "workspace") {
+                throw new WorkspaceError(
+                  "Schemas are only available in workspace scope",
+                  400,
+                  "scope_mismatch",
+                );
+              }
+              const path = url.searchParams.get("path") ?? "";
+              const listed = schemas.list(path);
+              return json({ schema_version: 1, ok: true, ...listed });
+            }
+          }
+
+          if (
+            routeScope === "workspace" &&
+            apiSubpath === "/schemas/validate-tree"
+          ) {
+            if (method === "POST") {
+              const body = await readJsonBody<{
+                path?: unknown;
+                scope?: unknown;
+              }>(request, maxSmallJsonBytes);
+              const requestedScope =
+                typeof body.scope === "string" ? body.scope : queryScope;
+              if (requestedScope && requestedScope !== "workspace") {
+                throw new WorkspaceError(
+                  "Schemas are only available in workspace scope",
+                  400,
+                  "scope_mismatch",
+                );
+              }
+              if (body.path !== undefined && typeof body.path !== "string") {
+                throw new WorkspaceError(
+                  "path must be a string when provided",
+                  400,
+                  "invalid_request",
+                );
+              }
+              const result = await schemas.validateTree(body.path ?? "");
+              return json({ schema_version: 1, ok: true, ...result });
+            }
           }
 
           if (

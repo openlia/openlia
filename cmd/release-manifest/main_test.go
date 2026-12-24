@@ -27,17 +27,25 @@ func TestValidateRequiresStableImmutableImagePins(t *testing.T) {
 			LinuxX64SHA:   repeatedHex('e'),
 			LinuxARM64SHA: repeatedHex('f'),
 		},
+		Schematter: schematter{
+			Version:        "0.2.0",
+			LinuxX8664SHA:  repeatedHex('1'),
+			LinuxARM64SHA:  repeatedHex('2'),
+			DarwinX8664SHA: repeatedHex('3'),
+			DarwinARM64SHA: repeatedHex('4'),
+		},
 	}
 	if err := validate(valid); err != nil {
 		t.Fatalf("valid stable manifest rejected: %v", err)
 	}
 
 	for name, edit := range map[string]func(*manifest){
-		"prerelease":      func(value *manifest) { value.Hermes.Tag = "v0.23.0-rc.1" },
-		"floating":        func(value *manifest) { value.Hermes.Tag = "latest" },
-		"missing channel": func(value *manifest) { value.Hermes.Channel = "" },
-		"unpinned locho":  func(value *manifest) { value.Locho.LinuxX8664SHA = "" },
-		"unpinned bun":    func(value *manifest) { value.Bun.LinuxX64SHA = "" },
+		"prerelease":          func(value *manifest) { value.Hermes.Tag = "v0.23.0-rc.1" },
+		"floating":            func(value *manifest) { value.Hermes.Tag = "latest" },
+		"missing channel":     func(value *manifest) { value.Hermes.Channel = "" },
+		"unpinned locho":      func(value *manifest) { value.Locho.LinuxX8664SHA = "" },
+		"unpinned bun":        func(value *manifest) { value.Bun.LinuxX64SHA = "" },
+		"unpinned schematter": func(value *manifest) { value.Schematter.LinuxX8664SHA = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			candidate := valid

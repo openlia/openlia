@@ -110,6 +110,7 @@ export function FileNavigator({
   onMoveFile,
   onDeleteFile,
   onDeleteFolder,
+  onValidateFolder,
   rawUrl,
   downloadUrl,
   onRetry,
@@ -135,6 +136,7 @@ export function FileNavigator({
   onMoveFile?: ((path: string) => void) | undefined;
   onDeleteFile?: ((path: string) => void) | undefined;
   onDeleteFolder?: ((path: string) => void) | undefined;
+  onValidateFolder?: ((path: string) => void) | undefined;
   rawUrl?: ((path: string) => string) | undefined;
   downloadUrl?: ((path: string) => string) | undefined;
   onRetry: () => void;
@@ -315,63 +317,87 @@ export function FileNavigator({
                         </svg>
                       </button>
                     )}
-                    {onDeleteFolder && !node.protected && (
-                      <div className="dropdown dropdown-end absolute right-1 z-10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                        <button
-                          aria-label={`Actions for ${node.name}`}
-                          className="btn btn-ghost btn-xs btn-square h-5 w-5 text-base-content/60 hover:text-base-content"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                          }}
-                          type="button"
-                        >
-                          <svg
-                            className="h-3 w-3"
-                            fill="currentColor"
-                            viewBox="0 0 24 24"
+                    {(onDeleteFolder ||
+                      (scope === "workspace" && onValidateFolder)) &&
+                      !node.protected && (
+                        <div className="dropdown dropdown-end absolute right-1 z-10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                          <button
+                            aria-label={`Actions for ${node.name}`}
+                            className="btn btn-ghost btn-xs btn-square h-5 w-5 text-base-content/60 hover:text-base-content"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                            }}
+                            type="button"
                           >
-                            <title>Folder actions</title>
-                            <circle cx="12" cy="5" r="2" />
-                            <circle cx="12" cy="12" r="2" />
-                            <circle cx="12" cy="19" r="2" />
-                          </svg>
-                        </button>
-                        <ul className="dropdown-content menu z-30 rounded-box border border-base-content/10 bg-base-100 p-1 shadow-lg text-xs w-36">
-                          {onCreateFile && (
-                            <li>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  (
-                                    document.activeElement as HTMLElement
-                                  )?.blur();
-                                  onCreateFile(node.path);
-                                  if (mobileOpen) onClose();
-                                }}
-                                type="button"
-                              >
-                                New File...
-                              </button>
-                            </li>
-                          )}
-                          <li>
-                            <button
-                              className="text-error"
-                              data-testid={`delete-folder-${node.path}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                (document.activeElement as HTMLElement)?.blur();
-                                onDeleteFolder(node.path);
-                                if (mobileOpen) onClose();
-                              }}
-                              type="button"
+                            <svg
+                              className="h-3 w-3"
+                              fill="currentColor"
+                              viewBox="0 0 24 24"
                             >
-                              Delete Folder...
-                            </button>
-                          </li>
-                        </ul>
-                      </div>
-                    )}
+                              <title>Folder actions</title>
+                              <circle cx="12" cy="5" r="2" />
+                              <circle cx="12" cy="12" r="2" />
+                              <circle cx="12" cy="19" r="2" />
+                            </svg>
+                          </button>
+                          <ul className="dropdown-content menu z-30 rounded-box border border-base-content/10 bg-base-100 p-1 shadow-lg text-xs w-40">
+                            {onCreateFile && (
+                              <li>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    (
+                                      document.activeElement as HTMLElement
+                                    )?.blur();
+                                    onCreateFile(node.path);
+                                    if (mobileOpen) onClose();
+                                  }}
+                                  type="button"
+                                >
+                                  New File...
+                                </button>
+                              </li>
+                            )}
+                            {scope === "workspace" && onValidateFolder && (
+                              <li>
+                                <button
+                                  data-testid={`validate-folder-${node.path}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    (
+                                      document.activeElement as HTMLElement
+                                    )?.blur();
+                                    onValidateFolder(node.path);
+                                    if (mobileOpen) onClose();
+                                  }}
+                                  type="button"
+                                >
+                                  Validate Folder
+                                </button>
+                              </li>
+                            )}
+                            {onDeleteFolder && (
+                              <li>
+                                <button
+                                  className="text-error"
+                                  data-testid={`delete-folder-${node.path}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    (
+                                      document.activeElement as HTMLElement
+                                    )?.blur();
+                                    onDeleteFolder(node.path);
+                                    if (mobileOpen) onClose();
+                                  }}
+                                  type="button"
+                                >
+                                  Delete Folder...
+                                </button>
+                              </li>
+                            )}
+                          </ul>
+                        </div>
+                      )}
                   </div>
                   {childrenVisible && (
                     <div id={directoryId}>

@@ -108,7 +108,7 @@ const binaryExtensions = new Set([
   ".wasm",
 ]);
 
-const protectedDirectoryNames = new Set([
+export const PROTECTED_DIRECTORY_NAMES = new Set([
   ".git",
   "browser-profile",
   "cache",
@@ -121,6 +121,8 @@ const protectedDirectoryNames = new Set([
   ".venv",
   ".pytest_cache",
 ]);
+
+const protectedDirectoryNames = PROTECTED_DIRECTORY_NAMES;
 
 const navigationHiddenBasenames = new Set([
   ".ds_store",

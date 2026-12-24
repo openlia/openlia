@@ -10,12 +10,13 @@ import (
 )
 
 type manifest struct {
-	Schema  int    `json:"schema"`
-	OpenLia string `json:"openlia"`
-	Remind  remind `json:"remind"`
-	Hermes  image  `json:"hermes"`
-	Locho   locho  `json:"locho"`
-	Bun     bun    `json:"bun"`
+	Schema     int        `json:"schema"`
+	OpenLia    string     `json:"openlia"`
+	Remind     remind     `json:"remind"`
+	Hermes     image      `json:"hermes"`
+	Locho      locho      `json:"locho"`
+	Bun        bun        `json:"bun"`
+	Schematter schematter `json:"schematter"`
 }
 
 type remind struct {
@@ -41,6 +42,14 @@ type bun struct {
 	Version       string `json:"version"`
 	LinuxX64SHA   string `json:"linux_x64_sha256"`
 	LinuxARM64SHA string `json:"linux_aarch64_sha256"`
+}
+
+type schematter struct {
+	Version        string `json:"version"`
+	LinuxX8664SHA  string `json:"linux_x86_64_sha256"`
+	LinuxARM64SHA  string `json:"linux_aarch64_sha256"`
+	DarwinX8664SHA string `json:"darwin_x86_64_sha256"`
+	DarwinARM64SHA string `json:"darwin_aarch64_sha256"`
 }
 
 type replacement struct {
@@ -91,6 +100,21 @@ var (
 			value:   func(m manifest) string { return "ARG BUN_LINUX_ARM64_SHA256=" + m.Bun.LinuxARM64SHA },
 		},
 		{
+			file:    "docker/Dockerfile",
+			pattern: regexp.MustCompile(`ARG SCHEMATTER_VERSION=[0-9]+\.[0-9]+\.[0-9]+`),
+			value:   func(m manifest) string { return "ARG SCHEMATTER_VERSION=" + m.Schematter.Version },
+		},
+		{
+			file:    "docker/Dockerfile",
+			pattern: regexp.MustCompile(`ARG SCHEMATTER_LINUX_X86_64_SHA256=[0-9a-f]{64}`),
+			value:   func(m manifest) string { return "ARG SCHEMATTER_LINUX_X86_64_SHA256=" + m.Schematter.LinuxX8664SHA },
+		},
+		{
+			file:    "docker/Dockerfile",
+			pattern: regexp.MustCompile(`ARG SCHEMATTER_LINUX_ARM64_SHA256=[0-9a-f]{64}`),
+			value:   func(m manifest) string { return "ARG SCHEMATTER_LINUX_ARM64_SHA256=" + m.Schematter.LinuxARM64SHA },
+		},
+		{
 			file:    "docker/workspace-ui.Dockerfile",
 			pattern: regexp.MustCompile(`ARG BUN_VERSION=[0-9]+\.[0-9]+\.[0-9]+`),
 			value:   func(m manifest) string { return "ARG BUN_VERSION=" + m.Bun.Version },
@@ -104,6 +128,21 @@ var (
 			file:    "docker/workspace-ui.Dockerfile",
 			pattern: regexp.MustCompile(`ARG BUN_LINUX_ARM64_SHA256=[0-9a-f]{64}`),
 			value:   func(m manifest) string { return "ARG BUN_LINUX_ARM64_SHA256=" + m.Bun.LinuxARM64SHA },
+		},
+		{
+			file:    "docker/workspace-ui.Dockerfile",
+			pattern: regexp.MustCompile(`ARG SCHEMATTER_VERSION=[0-9]+\.[0-9]+\.[0-9]+`),
+			value:   func(m manifest) string { return "ARG SCHEMATTER_VERSION=" + m.Schematter.Version },
+		},
+		{
+			file:    "docker/workspace-ui.Dockerfile",
+			pattern: regexp.MustCompile(`ARG SCHEMATTER_LINUX_X86_64_SHA256=[0-9a-f]{64}`),
+			value:   func(m manifest) string { return "ARG SCHEMATTER_LINUX_X86_64_SHA256=" + m.Schematter.LinuxX8664SHA },
+		},
+		{
+			file:    "docker/workspace-ui.Dockerfile",
+			pattern: regexp.MustCompile(`ARG SCHEMATTER_LINUX_ARM64_SHA256=[0-9a-f]{64}`),
+			value:   func(m manifest) string { return "ARG SCHEMATTER_LINUX_ARM64_SHA256=" + m.Schematter.LinuxARM64SHA },
 		},
 		{
 			file:    "docker/.env.example",
@@ -269,6 +308,15 @@ func validate(m manifest) error {
 	if !hex64Re.MatchString(m.Bun.LinuxX64SHA) || !hex64Re.MatchString(m.Bun.LinuxARM64SHA) {
 		return errors.New("bun archive sha256 values must be 64 lowercase hex characters")
 	}
+	if !semverRe.MatchString(m.Schematter.Version) {
+		return fmt.Errorf("schematter version must be stable X.Y.Z, got %q", m.Schematter.Version)
+	}
+	if !hex64Re.MatchString(m.Schematter.LinuxX8664SHA) ||
+		!hex64Re.MatchString(m.Schematter.LinuxARM64SHA) ||
+		!hex64Re.MatchString(m.Schematter.DarwinX8664SHA) ||
+		!hex64Re.MatchString(m.Schematter.DarwinARM64SHA) {
+		return errors.New("schematter archive sha256 values must be 64 lowercase hex characters")
+	}
 	return nil
 }
 
@@ -317,8 +365,15 @@ var Default = Manifest{
 		LinuxX64SHA:   %q,
 		LinuxARM64SHA: %q,
 	},
+	Schematter: SchematterPin{
+		Version:        %q,
+		LinuxX8664SHA:  %q,
+		LinuxARM64SHA:  %q,
+		DarwinX8664SHA: %q,
+		DarwinARM64SHA: %q,
+	},
 }
-`, m.Schema, m.OpenLia, m.Remind.Version, m.Remind.SourceURL, m.Remind.SourceSHA256, m.Hermes.Image, m.Hermes.Channel, m.Hermes.Tag, m.Hermes.Digest, m.Locho.Version, m.Locho.LinuxX8664SHA, m.Locho.LinuxARM64SHA, m.Bun.Version, m.Bun.LinuxX64SHA, m.Bun.LinuxARM64SHA)
+`, m.Schema, m.OpenLia, m.Remind.Version, m.Remind.SourceURL, m.Remind.SourceSHA256, m.Hermes.Image, m.Hermes.Channel, m.Hermes.Tag, m.Hermes.Digest, m.Locho.Version, m.Locho.LinuxX8664SHA, m.Locho.LinuxARM64SHA, m.Bun.Version, m.Bun.LinuxX64SHA, m.Bun.LinuxARM64SHA, m.Schematter.Version, m.Schematter.LinuxX8664SHA, m.Schematter.LinuxARM64SHA, m.Schematter.DarwinX8664SHA, m.Schematter.DarwinARM64SHA)
 }
 
 func syncGeneratedReleaseInfo(path string, m manifest, write bool) error {

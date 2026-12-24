@@ -283,3 +283,49 @@ func TestBackupScheduleTickCoalescesMissedRuns(t *testing.T) {
 		t.Fatalf("second BackupScheduleTick() = ran %t, err %v; want coalesced/no duplicate", ran, err)
 	}
 }
+
+func TestBackupAndRestorePreservesWorkspaceSchemas(t *testing.T) {
+	identity, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := testConfig(t.TempDir(), filepath.Join(t.TempDir(), "runtime"))
+	config.BackupRecipient = identity.Recipient().String()
+
+	registryPath := filepath.Join(config.DataRoot, "workspace", "family-menu-plan", ".openlia", "schemas.toml")
+	schemaPath := filepath.Join(config.DataRoot, "workspace", "family-menu-plan", ".openlia", "schemas", "weekly-menu.yaml")
+	if err := os.MkdirAll(filepath.Dir(schemaPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	wantRegistry := "version = 1\n\n[schemas.weekly-menu]\nmatch = [\"thuc-don-tuan-*.md\"]\nschema = \"schemas/weekly-menu.yaml\"\n"
+	wantSchema := "$schema: https://document-schema.org/draft/2026-06/schema\ndescription: weekly menu\n"
+	if err := os.WriteFile(registryPath, []byte(wantRegistry), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(schemaPath, []byte(wantSchema), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Date(2026, 12, 22, 4, 0, 0, 0, time.UTC)
+	backupRes, err := CreateBackup(config, "workspace-schemas", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.RemoveAll(filepath.Join(config.DataRoot, "workspace")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := restoreTestEncryptedBackup(t, config, backupRes.Archive, identity, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	gotRegistry, err := os.ReadFile(registryPath)
+	if err != nil || string(gotRegistry) != wantRegistry {
+		t.Fatalf("restored schemas.toml = %q (err=%v), want %q", gotRegistry, err, wantRegistry)
+	}
+	gotSchema, err := os.ReadFile(schemaPath)
+	if err != nil || string(gotSchema) != wantSchema {
+		t.Fatalf("restored schema yaml = %q (err=%v), want %q", gotSchema, err, wantSchema)
+	}
+}

@@ -8,12 +8,13 @@ import (
 )
 
 type Manifest struct {
-	Schema  int       `json:"schema"`
-	OpenLia string    `json:"openlia"`
-	Remind  RemindPin `json:"remind"`
-	Hermes  ImagePin  `json:"hermes"`
-	Locho   LochoPin  `json:"locho"`
-	Bun     BunPin    `json:"bun"`
+	Schema     int           `json:"schema"`
+	OpenLia    string        `json:"openlia"`
+	Remind     RemindPin     `json:"remind"`
+	Hermes     ImagePin      `json:"hermes"`
+	Locho      LochoPin      `json:"locho"`
+	Bun        BunPin        `json:"bun"`
+	Schematter SchematterPin `json:"schematter"`
 }
 
 type RemindPin struct {
@@ -39,6 +40,14 @@ type BunPin struct {
 	Version       string `json:"version"`
 	LinuxX64SHA   string `json:"linux_x64_sha256"`
 	LinuxARM64SHA string `json:"linux_aarch64_sha256"`
+}
+
+type SchematterPin struct {
+	Version        string `json:"version"`
+	LinuxX8664SHA  string `json:"linux_x86_64_sha256"`
+	LinuxARM64SHA  string `json:"linux_aarch64_sha256"`
+	DarwinX8664SHA string `json:"darwin_x86_64_sha256"`
+	DarwinARM64SHA string `json:"darwin_aarch64_sha256"`
 }
 
 var (

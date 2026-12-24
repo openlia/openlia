@@ -18,6 +18,12 @@ import type {
   CalendarRangeRequest,
   CalendarResponse,
 } from "../shared/calendar";
+import type {
+  WorkspaceSchemaListResponse,
+  WorkspaceSchemaResolveResponse,
+  WorkspaceSchemaTreeValidateResponse,
+  WorkspaceSchemaValidateResponse,
+} from "../shared/schemas";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -83,6 +89,15 @@ export interface WorkspaceApi {
     request: CalendarCreateRequest,
     scope?: DocumentScope,
   ): Promise<CalendarResponse>;
+  resolveSchema?(path: string): Promise<WorkspaceSchemaResolveResponse>;
+  validateDocumentSchema?(input: {
+    path: string;
+    content?: string | undefined;
+  }): Promise<WorkspaceSchemaValidateResponse>;
+  listSchemas?(path?: string): Promise<WorkspaceSchemaListResponse>;
+  validateFolderSchemas?(
+    path?: string,
+  ): Promise<WorkspaceSchemaTreeValidateResponse>;
   rawUrl(path: string, scope?: DocumentScope): string;
   downloadUrl(path: string, scope?: DocumentScope): string;
 }
@@ -239,6 +254,39 @@ export const httpWorkspaceApi: WorkspaceApi = {
       body: JSON.stringify(request),
       method: "POST",
     });
+  },
+  resolveSchema(path) {
+    const query = new URLSearchParams({ path });
+    return requestJson<WorkspaceSchemaResolveResponse>(
+      `/api/workspace/schemas/resolve?${query}`,
+    );
+  },
+  validateDocumentSchema(input) {
+    return requestJson<WorkspaceSchemaValidateResponse>(
+      "/api/workspace/schemas/validate",
+      {
+        body: JSON.stringify({
+          path: input.path,
+          ...(input.content !== undefined ? { content: input.content } : {}),
+        }),
+        method: "POST",
+      },
+    );
+  },
+  listSchemas(path = "") {
+    const query = new URLSearchParams({ path });
+    return requestJson<WorkspaceSchemaListResponse>(
+      `/api/workspace/schemas?${query}`,
+    );
+  },
+  validateFolderSchemas(path = "") {
+    return requestJson<WorkspaceSchemaTreeValidateResponse>(
+      "/api/workspace/schemas/validate-tree",
+      {
+        body: JSON.stringify({ path }),
+        method: "POST",
+      },
+    );
   },
   rawUrl(path, scope) {
     return `${apiBase(scope)}/raw?${new URLSearchParams({ path })}`;

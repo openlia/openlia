@@ -1,0 +1,73 @@
+$schema: https://document-schema.org/draft/2026-06/schema
+$id: https://openlia.example/schemas/family-menu-plan/recipe
+description: >-
+  Contract for reusable household recipes stored under recipes/.
+
+frontmatter:
+  type: object
+  required:
+    - dish
+    - meal_type
+    - prep_minutes
+    - servings
+  additionalProperties: false
+  properties:
+    dish:
+      type: string
+      minLength: 1
+    meal_type:
+      type: string
+      enum:
+        - breakfast
+        - lunch
+        - dinner
+        - snack
+    prep_minutes:
+      type: integer
+      minimum: 1
+    servings:
+      type: integer
+      minimum: 1
+    tags:
+      type: array
+      items:
+        type: string
+
+maxDepth: 2
+
+sections:
+  - header:
+      minLength: 1
+    minContains: 1
+    maxContains: 1
+    description: Recipe title heading.
+    sections:
+      - header:
+          const: "Nguyên liệu"
+        minContains: 1
+        maxContains: 1
+        description: Required ingredients with household quantities.
+        blocks:
+          - type: bullet-list
+            minContains: 1
+            minItems: 1
+      - header:
+          const: "Cách làm"
+        minContains: 1
+        maxContains: 1
+        description: Step-by-step cooking instructions.
+        blocks:
+          - type: ordered-list
+            minContains: 1
+            minItems: 1
+      - header:
+          const: "Mẹo bảo quản"
+        minContains: 0
+        maxContains: 1
+        description: Optional prep-ahead or storage notes.
+        blocks:
+          - type: paragraph
+            minContains: 1
+    additionalSections: false
+
+additionalSections: false

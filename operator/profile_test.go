@@ -37,8 +37,23 @@ func TestProfileSyncSeedsAndPreservesInstructionFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(agentsPath)
-	if err != nil || string(data) != "# Custom Agents\n" {
-		t.Fatalf("existing AGENTS.md was overwritten: %q, err=%v", data, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if !strings.HasPrefix(text, "# Custom Agents\n") {
+		t.Fatalf("existing user AGENTS.md content was not preserved: %q", text)
+	}
+	if strings.Count(text, documentContractsBlockStart) != 1 || !strings.Contains(text, "openlia-schema validate <path> --json") {
+		t.Fatalf("expected managed document contracts block to be reconciled into AGENTS.md:\n%s", text)
+	}
+	// Repeated Sync must remain strictly idempotent.
+	if _, err := p.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	second, err := os.ReadFile(agentsPath)
+	if err != nil || string(second) != text {
+		t.Fatalf("repeated Sync altered AGENTS.md:\nfirst:\n%s\nsecond:\n%s\nerr=%v", text, second, err)
 	}
 }
 
@@ -236,5 +251,69 @@ func TestRenderWorkspaceMarkdownBlockReplacesInPlaceAndRejectsMalformedMarkers(t
 	}
 	if _, err := renderWorkspaceMarkdownBlock([]byte(workspaceMarkdownBlockStart + "\n" + workspaceMarkdownBlockStart + "\n" + workspaceMarkdownBlockEnd + "\n")); err == nil {
 		t.Fatal("expected error for duplicate managed workspace markdown blocks")
+	}
+}
+
+func TestRenderDocumentContractsBlockReplacesInPlaceAndRejectsMalformedMarkers(t *testing.T) {
+	initial := "# Agents\n\nCustom user header.\n\n" + documentContractsBlockStart + "\noutdated contract guidance\n" + documentContractsBlockEnd + "\n\nCustom footer.\n"
+	updated, err := renderDocumentContractsBlock([]byte(initial))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(updated)
+	if strings.Count(text, documentContractsBlockStart) != 1 || strings.Contains(text, "outdated contract guidance") {
+		t.Fatalf("expected managed document contracts block to be replaced cleanly:\n%s", text)
+	}
+	if !strings.Contains(text, "openlia-schema resolve <path> --json") || !strings.Contains(text, "Custom user header.") || !strings.Contains(text, "Custom footer.") {
+		t.Fatalf("expected updated guidance and preserved user sections:\n%s", text)
+	}
+
+	if _, err := renderDocumentContractsBlock([]byte(documentContractsBlockStart + "\nmissing end\n")); err == nil {
+		t.Fatal("expected error for incomplete managed document contracts block")
+	}
+	if _, err := renderDocumentContractsBlock([]byte(documentContractsBlockStart + "\n" + documentContractsBlockStart + "\n" + documentContractsBlockEnd + "\n")); err == nil {
+		t.Fatal("expected error for duplicate managed document contracts blocks")
+	}
+}
+
+func TestProfileSyncPreservesWorkspaceSchemas(t *testing.T) {
+	repo := t.TempDir()
+	runtime := filepath.Join(t.TempDir(), "runtime")
+	for path, contents := range map[string]string{
+		filepath.Join(repo, "profile", "SOUL.md"):       "# Soul\n",
+		filepath.Join(repo, "profile", "AGENTS.md"):     "# Agents\n",
+		filepath.Join(repo, "release", "manifest.json"): `{"openlia":"test"}`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config := testConfig(repo, runtime)
+	schemaRegistry := filepath.Join(config.DataRoot, "workspace", "notes", ".openlia", "schemas.toml")
+	schemaFile := filepath.Join(config.DataRoot, "workspace", "notes", ".openlia", "schemas", "note.yaml")
+	if err := os.MkdirAll(filepath.Dir(schemaFile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	wantRegistry := "version = 1\n\n[schemas.note]\nmatch = [\"*.md\"]\nschema = \"schemas/note.yaml\"\n"
+	wantSchema := "$schema: https://document-schema.org/draft/2026-06/schema\n"
+	if err := os.WriteFile(schemaRegistry, []byte(wantRegistry), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(schemaFile, []byte(wantSchema), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewProfileOperator(config).Sync(); err != nil {
+		t.Fatal(err)
+	}
+	gotRegistry, err := os.ReadFile(schemaRegistry)
+	if err != nil || string(gotRegistry) != wantRegistry {
+		t.Fatalf("schemas.toml not preserved: got %q, err=%v", gotRegistry, err)
+	}
+	gotSchema, err := os.ReadFile(schemaFile)
+	if err != nil || string(gotSchema) != wantSchema {
+		t.Fatalf("schema yaml not preserved: got %q, err=%v", gotSchema, err)
 	}
 }

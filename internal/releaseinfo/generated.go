@@ -26,4 +26,11 @@ var Default = Manifest{
 		LinuxX64SHA:   "4c446af1a01d7b40e1e11baebc352f9b2bfd12887e51b97dd3b59879cee2743a",
 		LinuxARM64SHA: "a97c687fb5e54de4e2fb0869a7ac9a2d9c3af75ac182e2b68138c1dd8f98131b",
 	},
+	Schematter: SchematterPin{
+		Version:        "0.2.0",
+		LinuxX8664SHA:  "8e0c56ae67d670bffbcc9ec7c1b159ee108a86d2da2de420715c6cf78bba25d7",
+		LinuxARM64SHA:  "fbb1f0547b201b3efb97f007b1c2f16273b33da828c3fa03380ad13aec479278",
+		DarwinX8664SHA: "27590d62f732549db314cc37df512f01d75058321c3de7fa9dd6831a33cabb2a",
+		DarwinARM64SHA: "10210a406de518ed0bc14d02e963335a5162f525827d07fc44932e38905e9ed3",
+	},
 }
