@@ -55,6 +55,20 @@ function scrollToFragment(fragment: string | undefined) {
   }
 }
 
+function isDirectoryPath(
+  path: string,
+  treeList: WorkspaceTreeEntry[],
+): boolean {
+  const clean = path.replace(/^\/+|\/+$/g, "");
+  if (!clean) return false;
+  const prefix = `${clean}/`;
+  return treeList.some(
+    (item) =>
+      (item.kind === "directory" && item.path === clean) ||
+      item.path.startsWith(prefix),
+  );
+}
+
 function parseRouteFromLocation(): RouteState {
   if (typeof window === "undefined") {
     return { path: undefined, scope: "workspace", view: undefined };
@@ -77,14 +91,14 @@ function parseRouteFromLocation(): RouteState {
         : "workspace";
 
   if (pathname === "/skills" || pathname.startsWith("/skills/")) {
-    const encoded = pathname.slice("/skills".length).replace(/^\/+/, "");
+    const encoded = pathname.slice("/skills".length).replace(/^\/+|\/+$/g, "");
     try {
-      const decoded = decodeURIComponent(encoded).replace(/^\/+/, "");
+      const decoded = decodeURIComponent(encoded).replace(/^\/+|\/+$/g, "");
       return { hash, path: decoded || undefined, scope: "skills", view };
     } catch {
       return {
         hash,
-        path: encoded.replace(/^\/+/, "") || undefined,
+        path: encoded || undefined,
         scope: "skills",
         view,
       };
@@ -92,14 +106,14 @@ function parseRouteFromLocation(): RouteState {
   }
 
   if (pathname === "/agent" || pathname.startsWith("/agent/")) {
-    const encoded = pathname.slice("/agent".length).replace(/^\/+/, "");
+    const encoded = pathname.slice("/agent".length).replace(/^\/+|\/+$/g, "");
     try {
-      const decoded = decodeURIComponent(encoded).replace(/^\/+/, "");
+      const decoded = decodeURIComponent(encoded).replace(/^\/+|\/+$/g, "");
       return { hash, path: decoded || undefined, scope: "agent", view };
     } catch {
       return {
         hash,
-        path: encoded.replace(/^\/+/, "") || undefined,
+        path: encoded || undefined,
         scope: "agent",
         view,
       };
@@ -107,21 +121,24 @@ function parseRouteFromLocation(): RouteState {
   }
 
   if (pathname.startsWith("/files/")) {
-    const encoded = pathname.slice("/files/".length);
+    const encoded = pathname.slice("/files/".length).replace(/^\/+|\/+$/g, "");
     try {
-      const decoded = decodeURIComponent(encoded).replace(/^\/+/, "");
+      const decoded = decodeURIComponent(encoded).replace(/^\/+|\/+$/g, "");
       return { hash, path: decoded || undefined, scope: "workspace", view };
     } catch {
       return {
         hash,
-        path: encoded.replace(/^\/+/, "") || undefined,
+        path: encoded || undefined,
         scope: "workspace",
         view,
       };
     }
   }
 
-  const queryPath = params.get("path")?.trim().replace(/^\/+/, "");
+  const queryPath = params
+    .get("path")
+    ?.trim()
+    .replace(/^\/+|\/+$/g, "");
   return { hash, path: queryPath || undefined, scope: queryScope, view };
 }
 
@@ -133,11 +150,18 @@ function pushRouteToHistory(
   hash?: string | undefined,
 ) {
   if (typeof window === "undefined") return;
-  const cleanPath = path?.replace(/^\/+/, "");
+  const cleanPath = path?.replace(/^\/+|\/+$/g, "");
   const prefix =
     scope === "skills" ? "/skills/" : scope === "agent" ? "/agent/" : "/files/";
-  const nextPathname = cleanPath
-    ? `${prefix}${cleanPath}`
+  const encodedPath = cleanPath
+    ? cleanPath
+        .split("/")
+        .filter(Boolean)
+        .map((segment) => encodeURIComponent(segment))
+        .join("/")
+    : "";
+  const nextPathname = encodedPath
+    ? `${prefix}${encodedPath}`
     : scope === "skills"
       ? "/skills/"
       : scope === "agent"
@@ -203,6 +227,9 @@ export function App({ api }: { api: WorkspaceApi }) {
 
   const [selectedPath, setSelectedPath] = useState<string | undefined>(
     initialRoute.path,
+  );
+  const [focusedDirectory, setFocusedDirectory] = useState<string | undefined>(
+    undefined,
   );
   const [file, setFile] = useState<WorkspaceFile | null>(null);
   const [artifact, setArtifact] = useState<WorkspaceFileMetadata | null>(null);
@@ -520,16 +547,12 @@ export function App({ api }: { api: WorkspaceApi }) {
     ) => {
       const currentScope = activeScopeRef.current;
       const targetScope = options?.scope ?? currentScope;
-      const cleanPath = path.replace(/^\/+/, "");
+      const cleanPath = path.replace(/^\/+|\/+$/g, "");
       if (!cleanPath) return;
 
       if (targetScope !== currentScope) {
         setActiveScope(targetScope);
       }
-      setSelectedPath(cleanPath);
-      setFileLoading(true);
-      setDocumentError("");
-      setConflict("");
 
       const treeList =
         options?.knownEntries ??
@@ -538,6 +561,41 @@ export function App({ api }: { api: WorkspaceApi }) {
           : targetScope === "agent"
             ? agentEntriesRef.current
             : workspaceEntriesRef.current);
+
+      if (isDirectoryPath(cleanPath, treeList)) {
+        schemaRequestSeqRef.current++;
+        setSelectedPath(undefined);
+        setFocusedDirectory(cleanPath);
+        setFile(null);
+        setArtifact(null);
+        setDraft("");
+        setDocumentError("");
+        setConflict("");
+        setSchemaResolveState({ status: "idle", result: null, error: "" });
+        setSchemaValidationState({
+          status: "idle",
+          result: null,
+          stale: false,
+          error: "",
+        });
+        setFilesOpen(true);
+        setMobileFilesOpen(true);
+        setRevealToken((prev) => prev + 1);
+        pushRouteToHistory(
+          cleanPath,
+          undefined,
+          options?.replaceUrl,
+          targetScope,
+        );
+        return;
+      }
+
+      setFocusedDirectory(undefined);
+      setSelectedPath(cleanPath);
+      setFileLoading(true);
+      setDocumentError("");
+      setConflict("");
+
       const entry = treeList.find((item) => item.path === cleanPath);
       const isBinaryEntry = entry?.kind === "file" && entry.editable === false;
 
@@ -691,6 +749,7 @@ export function App({ api }: { api: WorkspaceApi }) {
       } else {
         setActiveScope(route.scope);
         setSelectedPath(undefined);
+        setFocusedDirectory(undefined);
         setFile(null);
         setArtifact(null);
         setDraft("");
@@ -801,6 +860,7 @@ export function App({ api }: { api: WorkspaceApi }) {
       guardDirtyNavigation(`switching to ${newScope}`, () => {
         setActiveScope(newScope);
         setSelectedPath(undefined);
+        setFocusedDirectory(undefined);
         setFile(null);
         setArtifact(null);
         setDraft("");
@@ -1040,11 +1100,15 @@ export function App({ api }: { api: WorkspaceApi }) {
       setDeleteFolderTarget(null);
       await loadWorkspaceTree();
       if (
-        selectedPath &&
-        (selectedPath === deletedFolder ||
-          selectedPath.startsWith(`${deletedFolder}/`))
+        (selectedPath &&
+          (selectedPath === deletedFolder ||
+            selectedPath.startsWith(`${deletedFolder}/`))) ||
+        (focusedDirectory &&
+          (focusedDirectory === deletedFolder ||
+            focusedDirectory.startsWith(`${deletedFolder}/`)))
       ) {
         setSelectedPath(undefined);
+        setFocusedDirectory(undefined);
         setFile(null);
         setArtifact(null);
         setDraft("");
@@ -1246,6 +1310,7 @@ export function App({ api }: { api: WorkspaceApi }) {
             downloadUrl={(p) => api.downloadUrl(p, activeScope)}
             entries={entries}
             filter={filter}
+            focusedDirectory={focusedDirectory}
             loading={treeLoading}
             mobileOpen={mobileFilesOpen}
             onClose={() => setMobileFilesOpen(false)}
@@ -1308,8 +1373,9 @@ export function App({ api }: { api: WorkspaceApi }) {
           draft={draft}
           file={file}
           fileLoading={fileLoading}
-          onCreateFile={() => {
-            setCreateInitialDir("");
+          focusedDirectory={focusedDirectory}
+          onCreateFile={(dir) => {
+            setCreateInitialDir(dir ?? focusedDirectory ?? "");
             setCreateError("");
             setCreateDialogOpen(true);
           }}

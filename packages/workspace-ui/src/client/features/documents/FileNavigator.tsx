@@ -1,9 +1,14 @@
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DocumentScope, WorkspaceTreeEntry } from "../../../shared/api";
+import { CopyLinkButton } from "../../components/common/CopyLinkButton";
 import { ResponsiveDrawer } from "../../components/common/ResponsiveDrawer";
 import { ScopeSwitcher } from "../../components/layout/ScopeSwitcher";
-import { buildDocumentLink, copyToClipboard } from "../../openliaLinks";
+import {
+  buildCanonicalDocumentUri,
+  buildDocumentLink,
+  buildDocumentRoute,
+} from "../../openliaLinks";
 
 export interface TreeNode {
   path: string;
@@ -100,6 +105,7 @@ function getAncestorDirectories(path: string | undefined): string[] {
 export function FileNavigator({
   entries,
   filter,
+  focusedDirectory,
   loading,
   mobileOpen,
   onClose,
@@ -126,6 +132,7 @@ export function FileNavigator({
 }: {
   entries: WorkspaceTreeEntry[];
   filter: string;
+  focusedDirectory?: string | undefined;
   loading: boolean;
   mobileOpen: boolean;
   onClose: () => void;
@@ -150,19 +157,34 @@ export function FileNavigator({
   skillsFileCount?: number | undefined;
   agentFileCount?: number | undefined;
 }) {
-  const [expanded, setExpanded] = useState<Set<string>>(
-    () => new Set(getAncestorDirectories(selectedPath)),
-  );
+  const [expanded, setExpanded] = useState<Set<string>>(() => {
+    const initial = new Set(getAncestorDirectories(selectedPath));
+    if (focusedDirectory) {
+      for (const ancestor of getAncestorDirectories(focusedDirectory)) {
+        initial.add(ancestor);
+      }
+      initial.add(focusedDirectory);
+    }
+    return initial;
+  });
   const [highlightedPath, setHighlightedPath] = useState<string | null>(null);
   const nodes = useMemo(() => buildTree(entries), [entries]);
   const lastScope = useRef(scope);
   const fileButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const directoryRefs = useRef<Map<string, HTMLElement>>(new Map());
 
   useEffect(() => {
     if (lastScope.current === scope) return;
     lastScope.current = scope;
-    setExpanded(new Set(getAncestorDirectories(selectedPath)));
-  }, [scope, selectedPath]);
+    const next = new Set(getAncestorDirectories(selectedPath));
+    if (focusedDirectory) {
+      for (const ancestor of getAncestorDirectories(focusedDirectory)) {
+        next.add(ancestor);
+      }
+      next.add(focusedDirectory);
+    }
+    setExpanded(next);
+  }, [focusedDirectory, scope, selectedPath]);
 
   useEffect(() => {
     if (!selectedPath) return;
@@ -176,23 +198,37 @@ export function FileNavigator({
   }, [selectedPath]);
 
   useEffect(() => {
-    if (!revealToken || !selectedPath) return;
-    const ancestors = getAncestorDirectories(selectedPath);
-    if (ancestors.length > 0) {
-      setExpanded((current) => {
-        const next = new Set(current);
-        for (const ancestor of ancestors) next.add(ancestor);
-        return next;
-      });
-    }
+    if (!focusedDirectory) return;
+    const ancestors = getAncestorDirectories(focusedDirectory);
+    setExpanded((current) => {
+      const next = new Set(current);
+      for (const ancestor of ancestors) next.add(ancestor);
+      next.add(focusedDirectory);
+      return next;
+    });
+  }, [focusedDirectory]);
 
-    setHighlightedPath(selectedPath);
+  useEffect(() => {
+    const targetPath = selectedPath ?? focusedDirectory;
+    if (!revealToken || !targetPath) return;
+    const isDirectoryTarget = !selectedPath && Boolean(focusedDirectory);
+    const ancestors = getAncestorDirectories(targetPath);
+    setExpanded((current) => {
+      const next = new Set(current);
+      for (const ancestor of ancestors) next.add(ancestor);
+      if (isDirectoryTarget) next.add(targetPath);
+      return next;
+    });
+
+    setHighlightedPath(targetPath);
     const timer = setTimeout(() => {
       setHighlightedPath(null);
     }, 2000);
 
     const raf = requestAnimationFrame(() => {
-      const el = fileButtonRefs.current.get(selectedPath);
+      const el = isDirectoryTarget
+        ? directoryRefs.current.get(targetPath)
+        : fileButtonRefs.current.get(targetPath);
       if (el) {
         el.scrollIntoView({ behavior: "smooth", block: "center" });
         el.focus({ preventScroll: true });
@@ -203,7 +239,7 @@ export function FileNavigator({
       clearTimeout(timer);
       cancelAnimationFrame(raf);
     };
-  }, [revealToken, selectedPath]);
+  }, [focusedDirectory, revealToken, selectedPath]);
 
   const query = filter.trim().toLowerCase();
   const totalFiles = countFiles(nodes);
@@ -221,12 +257,12 @@ export function FileNavigator({
           const hasChildren = isDirectory && node.children.length > 0;
           const childrenVisible = hasChildren && (isExpanded || forcedOpen);
           const directoryId = `workspace-directory-${encodeURIComponent(node.path)}`;
-          const directoryPaddingClass =
-            onCreateFile && onDeleteFolder
-              ? "pr-14"
-              : onCreateFile || onDeleteFolder
-                ? "pr-7"
-                : "";
+          const canCreateInDirectory = Boolean(onCreateFile && !node.protected);
+          const folderLink = buildDocumentLink(node.path, scope);
+          const folderUri = buildCanonicalDocumentUri(node.path, scope);
+          const fileRoute = buildDocumentRoute(node.path, scope);
+          const fileLink = buildDocumentLink(node.path, scope);
+          const fileUri = buildCanonicalDocumentUri(node.path, scope);
           return (
             <li key={node.path}>
               {isDirectory ? (
@@ -234,9 +270,16 @@ export function FileNavigator({
                   <div className="group relative flex items-center">
                     {hasChildren ? (
                       <button
+                        ref={(el) => {
+                          if (el) {
+                            directoryRefs.current.set(node.path, el);
+                          } else {
+                            directoryRefs.current.delete(node.path);
+                          }
+                        }}
                         aria-controls={directoryId}
                         aria-expanded={childrenVisible}
-                        className={`workspace-tree-row workspace-tree-directory flex-1 ${directoryPaddingClass}`}
+                        className={`workspace-tree-row workspace-tree-directory flex-1 pr-7 ${highlightedPath === node.path ? "workspace-tree-file-highlight" : ""}`}
                         data-testid={`workspace-directory-${node.path}`}
                         disabled={forcedOpen}
                         onClick={() => {
@@ -274,8 +317,15 @@ export function FileNavigator({
                       </button>
                     ) : (
                       <div
+                        ref={(el) => {
+                          if (el) {
+                            directoryRefs.current.set(node.path, el);
+                          } else {
+                            directoryRefs.current.delete(node.path);
+                          }
+                        }}
                         aria-label={`${node.name}, empty folder`}
-                        className={`workspace-tree-row workspace-tree-directory workspace-tree-empty-directory flex-1 ${directoryPaddingClass}`}
+                        className={`workspace-tree-row workspace-tree-directory workspace-tree-empty-directory flex-1 pr-7 ${highlightedPath === node.path ? "workspace-tree-file-highlight" : ""}`}
                         data-testid={`workspace-directory-${node.path}`}
                         role="treeitem"
                         style={{ paddingInlineStart: `${depth * 12 + 8}px` }}
@@ -289,115 +339,98 @@ export function FileNavigator({
                         <span className="truncate">{node.name}</span>
                       </div>
                     )}
-                    {onCreateFile && (
+                    <div className="dropdown dropdown-end absolute right-1 z-10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                       <button
-                        aria-label={`Create file in ${node.name}`}
-                        className={`btn btn-ghost btn-xs btn-square absolute ${onDeleteFolder ? "right-7" : "right-1"} z-10 h-5 w-5 text-base-content/60 hover:text-base-content opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity`}
+                        aria-label={`Actions for ${node.name}`}
+                        className="btn btn-ghost btn-xs btn-square h-5 w-5 text-base-content/60 hover:text-base-content"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onCreateFile(node.path);
-                          if (mobileOpen) onClose();
                         }}
-                        title={`Create file in ${node.name}`}
                         type="button"
                       >
                         <svg
-                          aria-hidden="true"
-                          className="h-3.5 w-3.5"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
+                          className="h-3 w-3"
+                          fill="currentColor"
                           viewBox="0 0 24 24"
                         >
-                          <path
-                            d="M12 4.5v15m7.5-7.5h-15"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
+                          <title>Folder actions</title>
+                          <circle cx="12" cy="5" r="2" />
+                          <circle cx="12" cy="12" r="2" />
+                          <circle cx="12" cy="19" r="2" />
                         </svg>
                       </button>
-                    )}
-                    {(onDeleteFolder ||
-                      (scope === "workspace" && onValidateFolder)) &&
-                      !node.protected && (
-                        <div className="dropdown dropdown-end absolute right-1 z-10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                          <button
-                            aria-label={`Actions for ${node.name}`}
-                            className="btn btn-ghost btn-xs btn-square h-5 w-5 text-base-content/60 hover:text-base-content"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                            }}
-                            type="button"
-                          >
-                            <svg
-                              className="h-3 w-3"
-                              fill="currentColor"
-                              viewBox="0 0 24 24"
+                      <ul className="dropdown-content menu z-30 rounded-box border border-base-content/10 bg-base-100 p-1 shadow-lg text-xs w-44">
+                        {canCreateInDirectory && onCreateFile && (
+                          <li>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                (document.activeElement as HTMLElement)?.blur();
+                                onCreateFile(node.path);
+                                if (mobileOpen) onClose();
+                              }}
+                              type="button"
                             >
-                              <title>Folder actions</title>
-                              <circle cx="12" cy="5" r="2" />
-                              <circle cx="12" cy="12" r="2" />
-                              <circle cx="12" cy="19" r="2" />
-                            </svg>
-                          </button>
-                          <ul className="dropdown-content menu z-30 rounded-box border border-base-content/10 bg-base-100 p-1 shadow-lg text-xs w-40">
-                            {onCreateFile && (
-                              <li>
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    (
-                                      document.activeElement as HTMLElement
-                                    )?.blur();
-                                    onCreateFile(node.path);
-                                    if (mobileOpen) onClose();
-                                  }}
-                                  type="button"
-                                >
-                                  New File...
-                                </button>
-                              </li>
-                            )}
-                            {scope === "workspace" && onValidateFolder && (
-                              <li>
-                                <button
-                                  data-testid={`validate-folder-${node.path}`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    (
-                                      document.activeElement as HTMLElement
-                                    )?.blur();
-                                    onValidateFolder(node.path);
-                                    if (mobileOpen) onClose();
-                                  }}
-                                  type="button"
-                                >
-                                  Validate Folder
-                                </button>
-                              </li>
-                            )}
-                            {onDeleteFolder && (
-                              <li>
-                                <button
-                                  className="text-error"
-                                  data-testid={`delete-folder-${node.path}`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    (
-                                      document.activeElement as HTMLElement
-                                    )?.blur();
-                                    onDeleteFolder(node.path);
-                                    if (mobileOpen) onClose();
-                                  }}
-                                  type="button"
-                                >
-                                  Delete Folder...
-                                </button>
-                              </li>
-                            )}
-                          </ul>
-                        </div>
-                      )}
+                              Create New File
+                            </button>
+                          </li>
+                        )}
+                        {scope === "workspace" &&
+                          onValidateFolder &&
+                          !node.protected && (
+                            <li>
+                              <button
+                                data-testid={`validate-folder-${node.path}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  (
+                                    document.activeElement as HTMLElement
+                                  )?.blur();
+                                  onValidateFolder(node.path);
+                                  if (mobileOpen) onClose();
+                                }}
+                                type="button"
+                              >
+                                Validate Folder
+                              </button>
+                            </li>
+                          )}
+                        <li>
+                          <CopyLinkButton
+                            className="flex w-full items-center gap-2 text-left font-normal"
+                            link={folderLink}
+                            size="xs"
+                            title={`Copy link (${folderLink})`}
+                          />
+                        </li>
+                        <li>
+                          <CopyLinkButton
+                            className="flex w-full items-center gap-2 text-left font-normal"
+                            label="Copy URI"
+                            link={folderUri}
+                            size="xs"
+                            title={`Copy URI (${folderUri})`}
+                          />
+                        </li>
+                        {onDeleteFolder && !node.protected && (
+                          <li className="border-t border-base-content/10 pt-1 mt-1">
+                            <button
+                              className="text-error"
+                              data-testid={`delete-folder-${node.path}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                (document.activeElement as HTMLElement)?.blur();
+                                onDeleteFolder(node.path);
+                                if (mobileOpen) onClose();
+                              }}
+                              type="button"
+                            >
+                              Delete Folder...
+                            </button>
+                          </li>
+                        )}
+                      </ul>
+                    </div>
                   </div>
                   {childrenVisible && (
                     <div id={directoryId}>
@@ -439,117 +472,128 @@ export function FileNavigator({
                       </span>
                     )}
                   </button>
-                  {(onRenameFile ||
-                    onMoveFile ||
-                    onDeleteFile ||
-                    (rawUrl && downloadUrl)) && (
-                    <div className="dropdown dropdown-end absolute right-1 z-10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                      <button
-                        aria-label={`Actions for ${node.name}`}
-                        className="btn btn-ghost btn-xs btn-square h-5 w-5 text-base-content/60 hover:text-base-content"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                        }}
-                        type="button"
+                  <div className="dropdown dropdown-end absolute right-1 z-10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                    <button
+                      aria-label={`Actions for ${node.name}`}
+                      className="btn btn-ghost btn-xs btn-square h-5 w-5 text-base-content/60 hover:text-base-content"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                      }}
+                      type="button"
+                    >
+                      <svg
+                        className="h-3 w-3"
+                        fill="currentColor"
+                        viewBox="0 0 24 24"
                       >
-                        <svg
-                          className="h-3 w-3"
-                          fill="currentColor"
-                          viewBox="0 0 24 24"
+                        <title>More file actions</title>
+                        <circle cx="12" cy="5" r="2" />
+                        <circle cx="12" cy="12" r="2" />
+                        <circle cx="12" cy="19" r="2" />
+                      </svg>
+                    </button>
+                    <ul className="dropdown-content menu z-30 rounded-box border border-base-content/10 bg-base-100 p-1 shadow-lg text-xs w-44">
+                      <li>
+                        <a
+                          href={fileRoute}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            (document.activeElement as HTMLElement)?.blur();
+                          }}
+                          rel="noopener noreferrer"
+                          target="_blank"
                         >
-                          <title>More file actions</title>
-                          <circle cx="12" cy="5" r="2" />
-                          <circle cx="12" cy="12" r="2" />
-                          <circle cx="12" cy="19" r="2" />
-                        </svg>
-                      </button>
-                      <ul className="dropdown-content menu z-30 rounded-box border border-base-content/10 bg-base-100 p-1 shadow-lg text-xs w-36">
-                        {onRenameFile && node.editable && !node.protected && (
-                          <li>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                (document.activeElement as HTMLElement)?.blur();
-                                onRenameFile(node.path);
-                                if (mobileOpen) onClose();
-                              }}
-                              type="button"
-                            >
-                              Rename...
-                            </button>
-                          </li>
-                        )}
-                        {onMoveFile && node.editable && !node.protected && (
-                          <li>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                (document.activeElement as HTMLElement)?.blur();
-                                onMoveFile(node.path);
-                                if (mobileOpen) onClose();
-                              }}
-                              type="button"
-                            >
-                              Move...
-                            </button>
-                          </li>
-                        )}
-                        {!node.editable && rawUrl && downloadUrl && (
-                          <>
-                            <li>
-                              <a
-                                href={rawUrl(node.path)}
-                                onClick={(e) => e.stopPropagation()}
-                                rel="noreferrer"
-                                target="_blank"
-                              >
-                                Open in New Tab ↗
-                              </a>
-                            </li>
-                            <li>
-                              <a
-                                download
-                                href={downloadUrl(node.path)}
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                Download
-                              </a>
-                            </li>
-                          </>
-                        )}
+                          Open in New Tab ↗
+                        </a>
+                      </li>
+                      {onRenameFile && node.editable && !node.protected && (
                         <li>
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
                               (document.activeElement as HTMLElement)?.blur();
-                              void copyToClipboard(
-                                buildDocumentLink(node.path, scope),
-                              );
+                              onRenameFile(node.path);
+                              if (mobileOpen) onClose();
                             }}
                             type="button"
                           >
-                            Copy Link
+                            Rename...
                           </button>
                         </li>
-                        {onDeleteFile && !node.protected && (
+                      )}
+                      {onMoveFile && node.editable && !node.protected && (
+                        <li>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              (document.activeElement as HTMLElement)?.blur();
+                              onMoveFile(node.path);
+                              if (mobileOpen) onClose();
+                            }}
+                            type="button"
+                          >
+                            Move...
+                          </button>
+                        </li>
+                      )}
+                      {!node.editable && rawUrl && downloadUrl && (
+                        <>
                           <li>
-                            <button
-                              className="text-error"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                (document.activeElement as HTMLElement)?.blur();
-                                onDeleteFile(node.path);
-                                if (mobileOpen) onClose();
-                              }}
-                              type="button"
+                            <a
+                              href={rawUrl(node.path)}
+                              onClick={(e) => e.stopPropagation()}
+                              rel="noopener noreferrer"
+                              target="_blank"
                             >
-                              Delete...
-                            </button>
+                              Open Raw ↗
+                            </a>
                           </li>
-                        )}
-                      </ul>
-                    </div>
-                  )}
+                          <li>
+                            <a
+                              download
+                              href={downloadUrl(node.path)}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              Download
+                            </a>
+                          </li>
+                        </>
+                      )}
+                      <li>
+                        <CopyLinkButton
+                          className="flex w-full items-center gap-2 text-left font-normal"
+                          link={fileLink}
+                          size="xs"
+                          title={`Copy link (${fileLink})`}
+                        />
+                      </li>
+                      <li>
+                        <CopyLinkButton
+                          className="flex w-full items-center gap-2 text-left font-normal"
+                          label="Copy URI"
+                          link={fileUri}
+                          size="xs"
+                          title={`Copy URI (${fileUri})`}
+                        />
+                      </li>
+                      {onDeleteFile && !node.protected && (
+                        <li className="border-t border-base-content/10 pt-1 mt-1">
+                          <button
+                            className="text-error"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              (document.activeElement as HTMLElement)?.blur();
+                              onDeleteFile(node.path);
+                              if (mobileOpen) onClose();
+                            }}
+                            type="button"
+                          >
+                            Delete...
+                          </button>
+                        </li>
+                      )}
+                    </ul>
+                  </div>
                 </div>
               )}
             </li>

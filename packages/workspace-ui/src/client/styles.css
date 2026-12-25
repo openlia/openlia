@@ -258,10 +258,9 @@ textarea {
   }
   .workspace-navigator .workspace-tree-row {
     min-height: 44px;
-    padding-right: 3.25rem;
+    padding-right: 2rem;
   }
-  .workspace-tree-row + .dropdown,
-  .workspace-navigator .group > .btn {
+  .workspace-navigator .group > .dropdown {
     opacity: 1;
   }
   .workspace-document-toolbar {

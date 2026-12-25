@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Workspace UI Navigation & Sharing**:
+  - Added **Copy Link** (`https://<origin>/files|skills|agent/<folder>`) and **Copy URI** (`openlia://<scope>/<folder>`) actions to every folder in the sidebar tree across Workspace, Skills, and Agent scopes (plus **Copy URI** on tree files), with folder deep-link reveal (expanding, scrolling to, and highlighting the folder cleanly instead of attempting a file load).
+  - Consolidated folder **Create New File** and file **Open in New Tab ↗** (`target="_blank"`, preserving `?view=edit` when editing) into the sidebar tree and Document Actions dropdown menus, removing inline hover/toolbar icon clutter.
 - **Workspace Schemas (Document Schema `draft/2026-06`)**:
   - Pinned [`iwe-org/schematter`](https://github.com/iwe-org/schematter) `0.2.0` (Apache-2.0) in `release/manifest.json` with verified SHA-256 digests and packaged `/usr/local/bin/schematter` and `/usr/local/bin/openlia-schema` in both the Hermes and Workspace UI container images.
   - Added directory-scoped `.openlia/schemas.toml` (version `1`) registry parsing, nearest-ancestor deterministic schema resolution (supporting prospective documents), and offline `schematter` validation with restricted `$ref` handling and workspace security boundary enforcement.
