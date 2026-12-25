@@ -994,7 +994,7 @@ describe("Workspace UI App", () => {
     expect(window.location.pathname).toBe("/files/notes");
   });
 
-  it("provides Open in New Tab links for the current file and tree files", async () => {
+  it("exposes Create New File and Open in New Tab inside dropdown menus without inline icon clutter", async () => {
     window.history.replaceState(null, "", "/files/notes/welcome.md");
     const api = createTestApi();
     render(<App api={api} />);
@@ -1003,46 +1003,66 @@ describe("Workspace UI App", () => {
       await screen.findByRole("heading", { name: "Welcome" }),
     ).toBeInTheDocument();
 
-    // Current file toolbar button in preview mode
-    const toolbarNewTab = screen.getByRole("link", {
-      name: "Open in new tab",
-    });
-    expect(toolbarNewTab).toHaveAttribute("href", "/files/notes/welcome.md");
-    expect(toolbarNewTab).toHaveAttribute("target", "_blank");
-    expect(toolbarNewTab).toHaveAttribute("rel", "noopener noreferrer");
+    // No inline + button on folders or inline Open in new tab buttons on toolbar/tree
+    expect(
+      screen.queryByRole("button", { name: /Create file in/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Open in new tab" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Open .* in new tab/i }),
+    ).not.toBeInTheDocument();
 
-    // Switching to Edit mode updates the current file new-tab href with ?view=edit
+    // Current file Document actions menu includes Open in New Tab in preview mode
+    fireEvent.click(screen.getByRole("button", { name: "Document actions" }));
+    const previewMenu = screen.getByRole("group", { name: "Document actions" });
+    const previewNewTab = within(previewMenu).getByRole("link", {
+      name: "Open in New Tab ↗",
+    });
+    expect(previewNewTab).toHaveAttribute("href", "/files/notes/welcome.md");
+    expect(previewNewTab).toHaveAttribute("target", "_blank");
+    expect(previewNewTab).toHaveAttribute("rel", "noopener noreferrer");
+
+    // Close menu, switch to Edit mode, and reopen Document actions to verify ?view=edit
+    fireEvent.keyDown(document, { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    expect(toolbarNewTab).toHaveAttribute(
+    fireEvent.click(screen.getByRole("button", { name: "Document actions" }));
+    const editMenu = screen.getByRole("group", { name: "Document actions" });
+    const editNewTab = within(editMenu).getByRole("link", {
+      name: "Open in New Tab ↗",
+    });
+    expect(editNewTab).toHaveAttribute(
       "href",
       "/files/notes/welcome.md?view=edit",
     );
+    expect(editNewTab).toHaveAttribute("target", "_blank");
+    expect(editNewTab).toHaveAttribute("rel", "noopener noreferrer");
 
-    // Document actions menu also includes Open in New Tab
-    fireEvent.click(screen.getByRole("button", { name: "Document actions" }));
-    const menuNewTabLinks = screen.getAllByRole("link", {
+    // Tree file dropdown includes Open in New Tab without navigating current tab
+    fireEvent.click(screen.getByTestId("workspace-directory-config"));
+    const treeNewTabLinks = screen.getAllByRole("link", {
       name: "Open in New Tab ↗",
     });
-    expect(
-      menuNewTabLinks.some(
-        (el) =>
-          el.getAttribute("href") === "/files/notes/welcome.md?view=edit" &&
-          el.getAttribute("target") === "_blank",
-      ),
-    ).toBe(true);
-
-    // Tree file row quick action & menu link open in new tab without navigating current tab
-    fireEvent.click(screen.getByTestId("workspace-directory-config"));
-    const treeQuickNewTab = screen.getByRole("link", {
-      name: "Open settings.yaml in new tab",
-    });
-    expect(treeQuickNewTab).toHaveAttribute(
-      "href",
-      "/files/config/settings.yaml",
+    const settingsNewTab = treeNewTabLinks.find(
+      (el) => el.getAttribute("href") === "/files/config/settings.yaml",
     );
-    expect(treeQuickNewTab).toHaveAttribute("target", "_blank");
-    expect(treeQuickNewTab).toHaveAttribute("rel", "noopener noreferrer");
+    expect(settingsNewTab).toBeDefined();
+    expect(settingsNewTab).toHaveAttribute("target", "_blank");
+    expect(settingsNewTab).toHaveAttribute("rel", "noopener noreferrer");
     expect(api.loadFile).toHaveBeenCalledTimes(1);
     expect(api.loadFile).toHaveBeenCalledWith("notes/welcome.md");
+
+    // Folder dropdown includes Create New File
+    const createButtons = screen.getAllByRole("button", {
+      name: "Create New File",
+    });
+    expect(createButtons.length).toBeGreaterThan(0);
+    if (createButtons[0]) {
+      fireEvent.click(createButtons[0]);
+    }
+    expect(
+      await screen.findByRole("heading", { name: /New File/i }),
+    ).toBeInTheDocument();
   });
 });

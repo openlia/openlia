@@ -258,7 +258,6 @@ export function FileNavigator({
           const childrenVisible = hasChildren && (isExpanded || forcedOpen);
           const directoryId = `workspace-directory-${encodeURIComponent(node.path)}`;
           const canCreateInDirectory = Boolean(onCreateFile && !node.protected);
-          const directoryPaddingClass = canCreateInDirectory ? "pr-14" : "pr-7";
           const folderLink = buildDocumentLink(node.path, scope);
           const folderUri = buildCanonicalDocumentUri(node.path, scope);
           const fileRoute = buildDocumentRoute(node.path, scope);
@@ -280,7 +279,7 @@ export function FileNavigator({
                         }}
                         aria-controls={directoryId}
                         aria-expanded={childrenVisible}
-                        className={`workspace-tree-row workspace-tree-directory flex-1 ${directoryPaddingClass} ${highlightedPath === node.path ? "workspace-tree-file-highlight" : ""}`}
+                        className={`workspace-tree-row workspace-tree-directory flex-1 pr-7 ${highlightedPath === node.path ? "workspace-tree-file-highlight" : ""}`}
                         data-testid={`workspace-directory-${node.path}`}
                         disabled={forcedOpen}
                         onClick={() => {
@@ -326,7 +325,7 @@ export function FileNavigator({
                           }
                         }}
                         aria-label={`${node.name}, empty folder`}
-                        className={`workspace-tree-row workspace-tree-directory workspace-tree-empty-directory flex-1 ${directoryPaddingClass} ${highlightedPath === node.path ? "workspace-tree-file-highlight" : ""}`}
+                        className={`workspace-tree-row workspace-tree-directory workspace-tree-empty-directory flex-1 pr-7 ${highlightedPath === node.path ? "workspace-tree-file-highlight" : ""}`}
                         data-testid={`workspace-directory-${node.path}`}
                         role="treeitem"
                         style={{ paddingInlineStart: `${depth * 12 + 8}px` }}
@@ -339,34 +338,6 @@ export function FileNavigator({
                         />
                         <span className="truncate">{node.name}</span>
                       </div>
-                    )}
-                    {canCreateInDirectory && onCreateFile && (
-                      <button
-                        aria-label={`Create file in ${node.name}`}
-                        className="btn btn-ghost btn-xs btn-square absolute right-7 z-10 h-5 w-5 text-base-content/60 hover:text-base-content opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onCreateFile(node.path);
-                          if (mobileOpen) onClose();
-                        }}
-                        title={`Create file in ${node.name}`}
-                        type="button"
-                      >
-                        <svg
-                          aria-hidden="true"
-                          className="h-3.5 w-3.5"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            d="M12 4.5v15m7.5-7.5h-15"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </button>
                     )}
                     <div className="dropdown dropdown-end absolute right-1 z-10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                       <button
@@ -400,7 +371,7 @@ export function FileNavigator({
                               }}
                               type="button"
                             >
-                              New File...
+                              Create New File
                             </button>
                           </li>
                         )}
@@ -480,7 +451,7 @@ export function FileNavigator({
                     aria-current={
                       selectedPath === node.path ? "page" : undefined
                     }
-                    className={`workspace-tree-row workspace-tree-file flex-1 pr-14 ${selectedPath === node.path ? "workspace-tree-file-selected" : ""} ${highlightedPath === node.path ? "workspace-tree-file-highlight" : ""}`}
+                    className={`workspace-tree-row workspace-tree-file flex-1 pr-7 ${selectedPath === node.path ? "workspace-tree-file-selected" : ""} ${highlightedPath === node.path ? "workspace-tree-file-highlight" : ""}`}
                     onClick={() => {
                       onOpenFile(node.path);
                       if (mobileOpen) onClose();
@@ -501,31 +472,6 @@ export function FileNavigator({
                       </span>
                     )}
                   </button>
-                  <a
-                    aria-label={`Open ${node.name} in new tab`}
-                    className="btn btn-ghost btn-xs btn-square absolute right-7 z-10 h-5 w-5 text-base-content/60 hover:text-base-content opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
-                    href={fileRoute}
-                    onClick={(e) => e.stopPropagation()}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                    title={`Open ${node.name} in new tab`}
-                  >
-                    <svg
-                      aria-hidden="true"
-                      className="h-3 w-3"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    <span className="sr-only">Open {node.name} in new tab</span>
-                  </a>
                   <div className="dropdown dropdown-end absolute right-1 z-10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                     <button
                       aria-label={`Actions for ${node.name}`}
