@@ -521,11 +521,18 @@ describe("Workspace UI App", () => {
     expect(screen.getAllByText("weather").length).toBeGreaterThan(0);
     expect(screen.getByText("Get weather reports")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Document actions" }));
+    const documentActionsMenu = screen.getByRole("group", {
+      name: "Document actions",
+    });
     expect(
-      screen.getByTitle(/Copy link \(.*\/skills\/weather\/SKILL\.md\)/),
+      within(documentActionsMenu).getByTitle(
+        /Copy link \(.*\/skills\/weather\/SKILL\.md\)/,
+      ),
     ).toBeInTheDocument();
     expect(
-      screen.getByTitle("Copy URI (openlia://skills/weather/SKILL.md)"),
+      within(documentActionsMenu).getByTitle(
+        "Copy URI (openlia://skills/weather/SKILL.md)",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -917,5 +924,125 @@ describe("Workspace UI App", () => {
     expect(window.location.pathname).toBe("/agent/SOUL.md");
     expect(window.location.hash).toBe("#openlia-soul");
     expect(screen.getByText("OPENLIA / AGENT")).toBeInTheDocument();
+  });
+
+  it("copies folder link and URI across scopes and file URI from the tree", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    window.history.replaceState(null, "", "/");
+    const api = createTestApi();
+    render(<App api={api} />);
+
+    await screen.findByTestId("workspace-directory-notes");
+
+    // Copy workspace folder Link and URI
+    fireEvent.click(screen.getByTitle(/Copy link \(.*\/files\/notes\)/));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/files/notes`,
+      );
+    });
+
+    fireEvent.click(screen.getByTitle("Copy URI (openlia://workspace/notes)"));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith("openlia://workspace/notes");
+    });
+
+    // Expand notes folder and copy file URI from tree
+    fireEvent.click(screen.getByTestId("workspace-directory-notes"));
+    fireEvent.click(
+      screen.getByTitle("Copy URI (openlia://workspace/notes/welcome.md)"),
+    );
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        "openlia://workspace/notes/welcome.md",
+      );
+    });
+
+    // Switch to Agent scope and verify protected memories folder has Copy Link & Copy URI
+    const agentTab = screen.getAllByRole("button", { name: /^agent/i })[0];
+    expect(agentTab).toBeDefined();
+    if (agentTab) fireEvent.click(agentTab);
+
+    await screen.findByTestId("workspace-directory-memories");
+    fireEvent.click(screen.getByTitle("Copy URI (openlia://agent/memories)"));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith("openlia://agent/memories");
+    });
+  });
+
+  it("reveals and expands folder deep links without attempting to load them as files", async () => {
+    window.history.replaceState(null, "", "/files/notes/");
+    const api = createTestApi();
+    render(<App api={api} />);
+
+    const notesDir = await screen.findByTestId("workspace-directory-notes");
+    await waitFor(() => {
+      expect(notesDir).toHaveAttribute("aria-expanded", "true");
+    });
+    expect(
+      screen.getByRole("button", { name: "welcome.md" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("WORKSPACE / FOLDER")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "notes" })).toBeInTheDocument();
+    expect(api.loadFile).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe("/files/notes");
+  });
+
+  it("provides Open in New Tab links for the current file and tree files", async () => {
+    window.history.replaceState(null, "", "/files/notes/welcome.md");
+    const api = createTestApi();
+    render(<App api={api} />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Welcome" }),
+    ).toBeInTheDocument();
+
+    // Current file toolbar button in preview mode
+    const toolbarNewTab = screen.getByRole("link", {
+      name: "Open in new tab",
+    });
+    expect(toolbarNewTab).toHaveAttribute("href", "/files/notes/welcome.md");
+    expect(toolbarNewTab).toHaveAttribute("target", "_blank");
+    expect(toolbarNewTab).toHaveAttribute("rel", "noopener noreferrer");
+
+    // Switching to Edit mode updates the current file new-tab href with ?view=edit
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(toolbarNewTab).toHaveAttribute(
+      "href",
+      "/files/notes/welcome.md?view=edit",
+    );
+
+    // Document actions menu also includes Open in New Tab
+    fireEvent.click(screen.getByRole("button", { name: "Document actions" }));
+    const menuNewTabLinks = screen.getAllByRole("link", {
+      name: "Open in New Tab ↗",
+    });
+    expect(
+      menuNewTabLinks.some(
+        (el) =>
+          el.getAttribute("href") === "/files/notes/welcome.md?view=edit" &&
+          el.getAttribute("target") === "_blank",
+      ),
+    ).toBe(true);
+
+    // Tree file row quick action & menu link open in new tab without navigating current tab
+    fireEvent.click(screen.getByTestId("workspace-directory-config"));
+    const treeQuickNewTab = screen.getByRole("link", {
+      name: "Open settings.yaml in new tab",
+    });
+    expect(treeQuickNewTab).toHaveAttribute(
+      "href",
+      "/files/config/settings.yaml",
+    );
+    expect(treeQuickNewTab).toHaveAttribute("target", "_blank");
+    expect(treeQuickNewTab).toHaveAttribute("rel", "noopener noreferrer");
+    expect(api.loadFile).toHaveBeenCalledTimes(1);
+    expect(api.loadFile).toHaveBeenCalledWith("notes/welcome.md");
   });
 });

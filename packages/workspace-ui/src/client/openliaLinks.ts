@@ -91,10 +91,17 @@ export function parseOpenLiaUri(value: string): ParsedOpenLiaUri | null {
 
 function encodeRoutePath(path: string): string {
   return path
-    .replace(/^\/+/, "")
+    .replace(/^\/+|\/+$/g, "")
     .split("/")
+    .filter(Boolean)
     .map((segment) => encodeURIComponent(segment))
     .join("/");
+}
+
+function encodeCanonicalPath(path: string): string {
+  return path
+    .replace(/^\/+|\/+$/g, "")
+    .replace(/\s/g, (char) => encodeURIComponent(char));
 }
 
 export function buildDocumentRoute(
@@ -484,51 +491,51 @@ export function filterGoToSuggestions(
 }
 
 export function buildCanonicalWorkspaceUri(path: string): string {
-  const cleanPath = path.replace(/^\/+/, "");
+  const cleanPath = encodeCanonicalPath(path);
   return `openlia://workspace/${cleanPath}`;
 }
 
 export function buildCanonicalSkillUri(path: string): string {
-  const cleanPath = path.replace(/^\/+/, "");
+  const cleanPath = encodeCanonicalPath(path);
   return `openlia://skills/${cleanPath}`;
 }
 
 export function buildCanonicalAgentUri(path: string): string {
-  const cleanPath = path.replace(/^\/+/, "");
+  const cleanPath = encodeCanonicalPath(path);
   return `openlia://agent/${cleanPath}`;
 }
 
 export function buildWorkspaceLink(path: string, baseOrigin?: string): string {
-  const cleanPath = path.replace(/^\/+/, "");
+  const encodedPath = encodeRoutePath(path);
   const origin =
     baseOrigin !== undefined
       ? baseOrigin.replace(/\/+$/, "")
       : typeof window !== "undefined" && window.location?.origin
         ? window.location.origin
         : "";
-  return `${origin}/files/${cleanPath}`;
+  return `${origin}/files/${encodedPath}`;
 }
 
 export function buildSkillLink(path: string, baseOrigin?: string): string {
-  const cleanPath = path.replace(/^\/+/, "");
+  const encodedPath = encodeRoutePath(path);
   const origin =
     baseOrigin !== undefined
       ? baseOrigin.replace(/\/+$/, "")
       : typeof window !== "undefined" && window.location?.origin
         ? window.location.origin
         : "";
-  return `${origin}/skills/${cleanPath}`;
+  return `${origin}/skills/${encodedPath}`;
 }
 
 export function buildAgentLink(path: string, baseOrigin?: string): string {
-  const cleanPath = path.replace(/^\/+/, "");
+  const encodedPath = encodeRoutePath(path);
   const origin =
     baseOrigin !== undefined
       ? baseOrigin.replace(/\/+$/, "")
       : typeof window !== "undefined" && window.location?.origin
         ? window.location.origin
         : "";
-  return `${origin}/agent/${cleanPath}`;
+  return `${origin}/agent/${encodedPath}`;
 }
 
 export function buildDocumentLink(

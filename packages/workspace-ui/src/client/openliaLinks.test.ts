@@ -100,6 +100,33 @@ describe("scoped workspace links", () => {
     );
   });
 
+  it("builds folder web links and canonical URIs across scopes with normalization", () => {
+    expect(
+      buildDocumentLink(
+        "/family menu/recipes/",
+        "workspace",
+        "https://workspace.example.test/",
+      ),
+    ).toBe("https://workspace.example.test/files/family%20menu/recipes");
+    expect(
+      buildCanonicalDocumentUri("/family menu/recipes/", "workspace"),
+    ).toBe("openlia://workspace/family%20menu/recipes");
+
+    expect(
+      buildDocumentLink("weather/", "skills", "https://workspace.example.test"),
+    ).toBe("https://workspace.example.test/skills/weather");
+    expect(buildCanonicalDocumentUri("weather/", "skills")).toBe(
+      "openlia://skills/weather",
+    );
+
+    expect(
+      buildDocumentLink("memories", "agent", "https://workspace.example.test"),
+    ).toBe("https://workspace.example.test/agent/memories");
+    expect(buildCanonicalDocumentUri("memories", "agent")).toBe(
+      "openlia://agent/memories",
+    );
+  });
+
   it("loads embedded images from the URI's scope, not the current document scope", () => {
     const rawUrl = (path: string, scope = "workspace") =>
       `/api/${scope}/raw?${new URLSearchParams({ path })}`;

@@ -13,6 +13,7 @@ import { MarkdownPreview } from "../../components/editor/MarkdownPreview";
 import {
   buildCanonicalDocumentUri,
   buildDocumentLink,
+  buildDocumentRoute,
 } from "../../openliaLinks";
 import { ArtifactInspector } from "./ArtifactInspector";
 import { DocumentInspector } from "./DocumentInspector";
@@ -139,6 +140,7 @@ function ArtifactPane({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const previewKind = artifactPreviewKind(artifact.path);
   const previewUrl = rawUrl?.(artifact.path, scope) ?? "#";
+  const pageRoute = buildDocumentRoute(artifact.path, scope);
   const documentLink = buildDocumentLink(artifact.path, scope);
   const canonicalUri = buildCanonicalDocumentUri(artifact.path, scope);
 
@@ -193,6 +195,11 @@ function ArtifactPane({
                   </button>
                 </li>
               )}
+              <li>
+                <a href={pageRoute} rel="noopener noreferrer" target="_blank">
+                  Open Page in New Tab ↗
+                </a>
+              </li>
               <li>
                 <CopyLinkButton
                   className="flex w-full items-center gap-2 text-left font-normal"
@@ -310,6 +317,7 @@ export function DocumentPane({
   documentError,
   file,
   fileLoading,
+  focusedDirectory,
   onDelete,
   onDownload,
   onDraftChange,
@@ -344,6 +352,7 @@ export function DocumentPane({
   file: WorkspaceFile | null;
   artifact?: WorkspaceFileMetadata | null | undefined;
   fileLoading: boolean;
+  focusedDirectory?: string | undefined;
   onDelete: () => void;
   onDownload: () => void;
   onDraftChange: (value: string) => void;
@@ -360,7 +369,7 @@ export function DocumentPane({
   onNavigateLink?: ((href: string) => void) | undefined;
   rawUrl?: ((path: string, scope?: DocumentScope) => string) | undefined;
   downloadUrl?: ((path: string) => string) | undefined;
-  onCreateFile?: (() => void) | undefined;
+  onCreateFile?: ((directory?: string) => void) | undefined;
   scope?: DocumentScope | undefined;
   schemaResolveState?: DocumentSchemaResolveState | undefined;
   schemaValidationState?: DocumentSchemaValidationState | undefined;
@@ -372,6 +381,15 @@ export function DocumentPane({
   const dirty = file !== null && file.content !== draft;
   const canEdit = Boolean(file?.editable);
   const isMarkdown = file !== null && isMarkdownPath(file.path);
+  const openInNewTabHref = file
+    ? buildDocumentRoute(
+        file.path,
+        scope,
+        view !== "preview"
+          ? { search: `?view=${encodeURIComponent(view)}` }
+          : undefined,
+      )
+    : undefined;
 
   return (
     <section
@@ -479,6 +497,32 @@ export function DocumentPane({
                   </>
                 )}
               </button>
+              {openInNewTabHref && (
+                <a
+                  aria-label="Open in new tab"
+                  className="btn btn-ghost btn-xs sm:btn-sm btn-square shrink-0 text-base-content/70 hover:text-base-content"
+                  href={openInNewTabHref}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                  title="Open in new tab"
+                >
+                  <svg
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <span className="sr-only">Open in new tab</span>
+                </a>
+              )}
               <ActionMenu label="Document actions" className="btn-xs sm:btn-sm">
                 <ul className="menu w-full p-0">
                   <li>
@@ -495,6 +539,17 @@ export function DocumentPane({
                       >
                         <span>Reveal in Tree</span>
                       </button>
+                    </li>
+                  )}
+                  {openInNewTabHref && (
+                    <li>
+                      <a
+                        href={openInNewTabHref}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                      >
+                        Open in New Tab ↗
+                      </a>
                     </li>
                   )}
                   <li>
@@ -637,6 +692,43 @@ export function DocumentPane({
             </div>
           </div>
         </div>
+      ) : focusedDirectory ? (
+        <div className="workspace-empty-document">
+          <div className="max-w-md space-y-3">
+            <p className="workspace-eyebrow">
+              {scope === "skills"
+                ? "SKILLS / FOLDER"
+                : scope === "agent"
+                  ? "AGENT / FOLDER"
+                  : "WORKSPACE / FOLDER"}
+            </p>
+            <h2 className="text-lg font-bold break-all">{focusedDirectory}</h2>
+            <p className="text-sm text-base-content/60">
+              Select a file inside this folder from the sidebar, or create a new
+              file here.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+              <CopyLinkButton
+                link={buildDocumentLink(focusedDirectory, scope)}
+                title={`Copy link (${buildDocumentLink(focusedDirectory, scope)})`}
+              />
+              <CopyLinkButton
+                label="Copy URI"
+                link={buildCanonicalDocumentUri(focusedDirectory, scope)}
+                title={`Copy URI (${buildCanonicalDocumentUri(focusedDirectory, scope)})`}
+              />
+              {onCreateFile && (
+                <button
+                  className="btn btn-primary btn-sm"
+                  onClick={() => onCreateFile(focusedDirectory)}
+                  type="button"
+                >
+                  + New File in Folder
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="workspace-empty-document">
           <div className="max-w-md space-y-3">
@@ -651,7 +743,7 @@ export function DocumentPane({
               <div className="pt-2">
                 <button
                   className="btn btn-primary btn-sm"
-                  onClick={onCreateFile}
+                  onClick={() => onCreateFile()}
                   type="button"
                 >
                   + New File

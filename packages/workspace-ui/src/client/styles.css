@@ -260,7 +260,7 @@ textarea {
     min-height: 44px;
     padding-right: 3.25rem;
   }
-  .workspace-tree-row + .dropdown,
+  .workspace-navigator .group > .dropdown,
   .workspace-navigator .group > .btn {
     opacity: 1;
   }
